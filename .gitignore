@@ -1,0 +1,24 @@
+# Compiled classes & logs
+*.class
+*.log
+
+# Package files
+*.jar
+*.war
+*.zip
+*.tar.gz
+
+# Gradle build
+build/
+.gradle/
+!gradle/wrapper/gradle-wrapper.jar
+
+# IDE specific files
+.idea/
+*.iml
+.vscode/
+
+# Environment & OS
+.env
+.DS_Store
+Thumbs.db
