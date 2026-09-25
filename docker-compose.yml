@@ -4,15 +4,15 @@ services:
     container_name: b2b-postgres
     restart: unless-stopped
     environment:
-      POSTGRES_DB: b2b_portal
-      POSTGRES_USER: b2b_portal
-      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: ${DB_NAME:-b2b_portal}
+      POSTGRES_USER: ${DB_USER:-b2b_portal}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
     ports:
-      - "5432:5432"
+      - "${DB_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U b2b_portal -d b2b_portal"]
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-b2b_portal} -d ${DB_NAME:-b2b_portal}"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -23,13 +23,13 @@ services:
     restart: unless-stopped
     environment:
       DB_HOST: postgres
-      DB_PORT: 5432
-      DB_NAME: b2b_portal
-      DB_USER: b2b_portal
-      DB_PASSWORD: postgres
+      DB_PORT: ${DB_PORT:-5432}
+      DB_NAME: ${DB_NAME:-b2b_portal}
+      DB_USER: ${DB_USER:-b2b_portal}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres}
       SPRING_FLYWAY_ENABLED: "false"
     ports:
-      - "8080:8080"
+      - "${SERVER_PORT:-8080}:8080"
     depends_on:
       postgres:
         condition: service_healthy
