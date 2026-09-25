@@ -1,0 +1,40 @@
+package com.company.report.errorcase.adapter.out;
+
+import com.company.report.errorcase.application.port.ErrorCaseRepositoryPort;
+import com.company.report.errorcase.domain.ErrorCase;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+public class InMemoryErrorCaseRepositoryAdapter implements ErrorCaseRepositoryPort {
+
+    private final List<ErrorCase> store = new CopyOnWriteArrayList<>();
+
+    public InMemoryErrorCaseRepositoryAdapter() {}
+
+    public InMemoryErrorCaseRepositoryAdapter(List<ErrorCase> seedData) {
+        if (seedData != null) {
+            this.store.addAll(seedData);
+        }
+    }
+
+    @Override
+    public List<ErrorCase> findAll() {
+        return Collections.unmodifiableList(new ArrayList<>(store));
+    }
+
+    @Override
+    public List<ErrorCase> findByComponent(String component) {
+        return store.stream()
+                .filter(ec -> ec.getComponent().equalsIgnoreCase(component))
+                .toList();
+    }
+
+    @Override
+    public void save(ErrorCase errorCase) {
+        store.removeIf(ec -> ec.getId().equals(errorCase.getId()));
+        store.add(errorCase);
+    }
+}
