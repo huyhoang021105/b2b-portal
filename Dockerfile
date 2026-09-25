@@ -13,12 +13,19 @@ COPY src src
 RUN ./gradlew bootJar --no-daemon -x test
 
 # Stage 2: Minimal runtime
-FROM eclipse-temurin:17-jre-jammy
+FROM eclipse-temurin:17-jre
 WORKDIR /app
 
 RUN apt-get update && apt-get install -y --no-install-recommends wget curl && rm -rf /var/lib/apt/lists/*
 
-COPY --from=builder /workspace/build/libs/report-service-0.0.1-SNAPSHOT.jar app.jar
+# Create dedicated non-root user and group (Fixes Trivy DS-0002)
+RUN groupadd -g 10001 appgroup && \
+    useradd -u 10001 -g appgroup -s /bin/sh -d /app appuser && \
+    chown -R appuser:appgroup /app
+
+COPY --from=builder --chown=appuser:appgroup /workspace/build/libs/report-service-0.0.1-SNAPSHOT.jar app.jar
+
+USER appuser
 
 EXPOSE 8080
 ENTRYPOINT ["java", "-jar", "app.jar"]
