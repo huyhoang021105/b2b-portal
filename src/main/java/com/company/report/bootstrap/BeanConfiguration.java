@@ -24,6 +24,17 @@ public class BeanConfiguration {
     public ErrorCaseService errorCaseService(ErrorCaseRepositoryPort errorCaseRepositoryPort) {
         return new ErrorCaseService(errorCaseRepositoryPort);
     }
+    
+    // --- Ingest Context (J2 Track Bản Tin) ---
+    @Bean
+    public IngestEventRepositoryPort ingestEventRepositoryPort(JdbcTemplate jdbcTemplate) {
+        return new PostgresIngestEventRepositoryAdapter(jdbcTemplate);
+    }
+
+    @Bean
+    public IngestEventService ingestEventService(IngestEventRepositoryPort ingestEventRepositoryPort) {
+        return new IngestEventService(ingestEventRepositoryPort);
+    }
 }
 
 
