@@ -1,0 +1,164 @@
+#!/usr/bin/env python3
+"""
+client_generator.py — Generator & Benchmark Runner for Track J2
+Telemetry (7 data_status, revision 2) + Ops Error (6 sources, 02:00 AM spike)
+"""
+import argparse, hashlib, json, os, random, time, urllib.error, urllib.request
+from datetime import datetime, timedelta, timezone
+from uuid import UUID, uuid5, NAMESPACE_DNS
+
+NS_J2 = uuid5(NAMESPACE_DNS, "b2b-portal.j2.internal")
+DATA_STATUSES = ["COMPLETE", "MISSING_START", "MISSING_END", "NO_DATA", "INVALID_READING", "PARTIAL", "HOLDER_CHANGED"]
+ERROR_SOURCES = [
+    ("VEHICLE_COMMAND", "fleet", ["iot_gateway_timeout", "device_unreachable"], "VEHICLE"),
+    ("ASSIGNMENT_BATCH_LINE", "driver", ["driver_already_assigned", "sync_failed"], "DRIVER"),
+    ("ORG_SYNC_RUN", "identity", ["oneprofile_unauthorized", "org_sync_timeout"], "ORGANIZATION"),
+    ("EXPORT_JOB", "report", ["export_storage_full", "query_timeout"], "REPORT"),
+    ("OUTBOX_EVENT", "event_relay", ["max_retries_exceeded", "broker_unavailable"], "EVENT"),
+    ("AUDIT_LOG", "authz", ["policy_deny", "unauthorized_scope"], "USER"),
+]
+TENANTS = ["vn.hanoi.caugiay", "vn.hanoi.badinh", "vn.hanoi.longbien", "vn.saigon.quan1", "vn.saigon.quan7"]
+
+
+def event_id(key: str) -> str:
+    return str(uuid5(NS_J2, key))
+
+
+def fingerprint(source: str, component: str, code: str, rtype: str, rid: str) -> str:
+    return hashlib.sha256(f"{source}:{component}:{code}:{rtype}:{rid}".encode()).hexdigest()[:32]
+
+
+def generate_dataset(seed: int = 42, days: int = 30, num_vehicles: int = 200):
+    rng = random.Random(seed)
+    base = datetime(2026, 9, 23, 0, 0, tzinfo=timezone.utc) - timedelta(days=days)
+    telemetry, errors, fps = [], [], {}
+    gt = {
+        "metadata": {"seed": seed, "days": days, "vehicles": num_vehicles, "base_date": base.isoformat()},
+        "telemetry_stats": {"total": 0, "status_dist": {s: 0 for s in DATA_STATUSES}, "rev1": 0, "rev2": 0, "alerts": 0},
+        "error_stats": {"total": 0, "sources": {s[0]: 0 for s in ERROR_SOURCES}, "spike_02_count": 0, "fingerprints_count": 0, "top_fingerprints": {}}
+    }
+    # 1. Telemetry ping
+    weights = [0.80, 0.04, 0.04, 0.03, 0.02, 0.04, 0.03]
+    for d in range(days):
+        day_date = base + timedelta(days=d)
+        for v in range(1, num_vehicles + 1):
+            vid = f"0K8Z4M2Q7VH{v:03d}"
+            st = rng.choices(DATA_STATUSES, weights=weights, k=1)[0]
+            gt["telemetry_stats"]["status_dist"][st] += 1
+            odo = round(10000.0 + d * 65.0 + v * 12.5 + rng.uniform(-5, 10), 2)
+            soh = round(max(70.0, 98.0 - d * 0.05 - v * 0.04), 2)
+            temp = round(32.0 + (rng.uniform(24, 36) if rng.random() < 0.02 else rng.uniform(0, 18)), 2)
+            if temp > 55.0 or soh < 80.0: gt["telemetry_stats"]["alerts"] += 1
+            occ = (day_date + timedelta(hours=rng.randint(6, 22), minutes=rng.randint(0, 59))).isoformat()
+            telemetry.append({
+                "event_id": event_id(f"tel-d{d}-v{vid}-r1"), "occurred_at": occ, "event_type": "telemetry.ping",
+                "tenant_path": rng.choice(TENANTS),
+                "payload": {"vehicle_id": vid, "odometer": odo, "soh": soh, "cell_temp_max": temp, "revision": 1, "data_status": st}
+            })
+            gt["telemetry_stats"]["rev1"] += 1
+            if d < days - 1 and rng.random() < 0.05:  # Late telemetry revision 2
+                late_occ = (day_date + timedelta(days=1, hours=rng.randint(1, 4))).isoformat()
+                telemetry.append({
+                    "event_id": event_id(f"tel-d{d}-v{vid}-r2"), "occurred_at": late_occ, "event_type": "telemetry.ping",
+                    "tenant_path": rng.choice(TENANTS),
+                    "payload": {"vehicle_id": vid, "odometer": round(odo + 25.0, 2), "soh": soh, "cell_temp_max": temp, "revision": 2, "data_status": "COMPLETE"}
+                })
+                gt["telemetry_stats"]["rev2"] += 1
+    gt["telemetry_stats"]["total"] = len(telemetry)
+
+    # 2. Ops errors (50k req/day with 02:00 spike)
+    for d in range(days):
+        day_date = base + timedelta(days=d)
+        for h in range(24):
+            count = rng.randint(180, 260) if h == 2 else rng.randint(12, 28)
+            if h == 2: gt["error_stats"]["spike_02_count"] += count
+            for e_idx in range(count):
+                src, comp, codes, rtype = rng.choice(ERROR_SOURCES)
+                code, rid = rng.choice(codes), f"RES_{rng.randint(1, 20):03d}"
+                fp = fingerprint(src, comp, code, rtype, rid)
+                fps[fp] = fps.get(fp, 0) + 1
+                gt["error_stats"]["sources"][src] += 1
+                gt["error_stats"]["total"] += 1
+                occ = (day_date + timedelta(hours=h, minutes=rng.randint(0, 59), seconds=rng.randint(0, 59))).isoformat()
+                errors.append({
+                    "event_id": event_id(f"err-d{d}-h{h}-e{e_idx}"), "occurred_at": occ, "event_type": "ops.error",
+                    "tenant_path": rng.choice(TENANTS),
+                    "payload": {"source": src, "component": comp, "error_code": code, "resource_type": rtype, "resource_id": rid, "correlation_id": f"corr-{e_idx}"}
+                })
+    gt["error_stats"]["fingerprints_count"] = len(fps)
+    gt["error_stats"]["top_fingerprints"] = dict(sorted(fps.items(), key=lambda x: x[1], reverse=True)[:20])
+    return telemetry, errors, gt
+
+
+def post_event(url: str, event: dict, timeout: float = 3.0) -> tuple[int, bool]:
+    try:
+        req = urllib.request.Request(url, data=json.dumps(event).encode(), headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=timeout) as res:
+            return res.status, json.loads(res.read().decode()).get("is_duplicate", False)
+    except urllib.error.HTTPError as e: return e.code, False
+    except Exception: return 0, False
+
+
+def run_benchmark(target_url: str, duration_sec: int = 60, seed: int = 42, result_file: str = "bench/result-w2.json"):
+    print(f"[*] Starting B1 Benchmark against {target_url} for {duration_sec}s (seed={seed})")
+    rng = random.Random(seed)
+    start_time, latencies, success, lost, dups, seq = time.time(), [], 0, 0, 0, 0
+    while time.time() - start_time < duration_sec:
+        seq += 1
+        eid = event_id(f"bench-s{seed}-seq{seq}")
+        tenant = rng.choice(TENANTS)
+        if rng.random() < 0.6:
+            event = {"event_id": eid, "occurred_at": datetime.now(timezone.utc).isoformat(), "event_type": "telemetry.ping", "tenant_path": tenant,
+                     "payload": {"vehicle_id": f"0K8Z4M2Q7VH{rng.randint(1, 200):03d}", "odometer": 15000.0 + seq * 0.1, "soh": 95.0, "cell_temp_max": 35.0, "revision": 1, "data_status": "COMPLETE"}}
+        else:
+            src, comp, codes, rtype = rng.choice(ERROR_SOURCES)
+            event = {"event_id": eid, "occurred_at": datetime.now(timezone.utc).isoformat(), "event_type": "ops.error", "tenant_path": tenant,
+                     "payload": {"source": src, "component": comp, "error_code": rng.choice(codes), "resource_type": rtype, "resource_id": "RES_001", "correlation_id": f"corr-{seq}"}}
+        t0 = time.time()
+        status, is_dup = post_event(target_url, event)
+        latencies.append((time.time() - t0) * 1000.0)
+        if status == 200:
+            success += 1
+            if is_dup: dups += 1
+        else: lost += 1
+
+    elapsed = time.time() - start_time
+    latencies.sort()
+    p95 = round(latencies[int(len(latencies) * 0.95)], 2) if latencies else 0.0
+    throughput = round(success / elapsed, 2)
+    print(f"[*] Finished: {throughput} msg/s, p95={p95}ms, lost={lost}, dups={dups}")
+    os.makedirs(os.path.dirname(result_file), exist_ok=True)
+    with open(result_file, "w") as f:
+        json.dump({"benchmark": "B1", "timestamp": datetime.now(timezone.utc).isoformat(), "duration_seconds": elapsed,
+                   "throughput_msg_per_sec": throughput, "p95_latency_ms": p95, "lost_count": lost, "duplicated_count": dups,
+                   "total_requests": len(latencies), "status": "PASS" if lost == 0 and dups == 0 else "FAIL"}, f, indent=2)
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--mode", choices=["export", "bench", "push"], default="export")
+    p.add_argument("--seed", type=int, default=42)
+    p.add_argument("--url", default=os.getenv("INGEST_URL", "http://localhost:8080/api/v1/events"))
+    p.add_argument("--duration", type=int, default=60)
+    p.add_argument("--output", default="client-generator/ground_truth_telemetry.json")
+    args = p.parse_args()
+
+    if args.mode == "export":
+        _, _, gt = generate_dataset(seed=args.seed, days=30, num_vehicles=200)
+        os.makedirs(os.path.dirname(args.output), exist_ok=True)
+        with open(args.output, "w") as f: json.dump(gt, f, indent=2)
+        print(f"[+] Ground truth exported to {args.output} (Telemetry={gt['telemetry_stats']['total']}, Errors={gt['error_stats']['total']}, Spike_02={gt['error_stats']['spike_02_count']})")
+    elif args.mode == "bench":
+        run_benchmark(args.url, args.duration, args.seed)
+    elif args.mode == "push":
+        tel, err, _ = generate_dataset(args.seed, days=5, num_vehicles=50)
+        events = tel + err
+        random.Random(args.seed).shuffle(events)
+        for idx, ev in enumerate(events):
+            post_event(args.url, ev)
+            if (idx + 1) % 100 == 0: print(f"[*] Pushed {idx + 1} events")
+            time.sleep(0.01)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,13 +1,24 @@
 package com.company.report.bootstrap;
 
 import com.company.report.errorcase.adapter.out.InMemoryErrorCaseRepositoryAdapter;
+import com.company.report.errorcase.adapter.out.InMemoryRequestHourlyRollupRepositoryAdapter;
+import com.company.report.errorcase.adapter.out.PostgresRequestHourlyRollupRepositoryAdapter;
 import com.company.report.errorcase.application.port.ErrorCaseRepositoryPort;
+import com.company.report.errorcase.application.port.RequestHourlyRollupRepositoryPort;
 import com.company.report.errorcase.application.usecase.ErrorCaseService;
+import com.company.report.errorcase.application.usecase.RequestHourlyRollupService;
+import com.company.report.ingest.adapter.out.InMemoryIngestEventRepositoryAdapter;
+import com.company.report.ingest.adapter.out.PostgresIngestEventRepositoryAdapter;
+import com.company.report.ingest.application.port.IngestEventRepositoryPort;
+import com.company.report.ingest.application.usecase.IngestEventService;
 import com.company.report.telemetry.adapter.out.InMemoryTelemetryRepositoryAdapter;
 import com.company.report.telemetry.application.port.TelemetryRepositoryPort;
 import com.company.report.telemetry.application.usecase.TelemetryService;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+import java.util.Optional;
 
 /**
  * Spring @Configuration class responsible for wiring domain/application ports with infrastructure adapters.
@@ -38,6 +49,31 @@ public class BeanConfiguration {
     public TelemetryService telemetryService(TelemetryRepositoryPort telemetryRepositoryPort) {
         return new TelemetryService(telemetryRepositoryPort);
     }
+
+    // --- Ingest Context (J2 Track Bản Tin) ---
+    @Bean
+    public IngestEventRepositoryPort ingestEventRepositoryPort(Optional<JdbcTemplate> jdbcTemplate) {
+        return jdbcTemplate
+                .<IngestEventRepositoryPort>map(PostgresIngestEventRepositoryAdapter::new)
+                .orElseGet(InMemoryIngestEventRepositoryAdapter::new);
+    }
+
+    @Bean
+    public IngestEventService ingestEventService(IngestEventRepositoryPort ingestEventRepositoryPort) {
+        return new IngestEventService(ingestEventRepositoryPort);
+    }
+
+    // --- Request Hourly Rollup Context (J2) ---
+    @Bean
+    public RequestHourlyRollupRepositoryPort requestHourlyRollupRepositoryPort(Optional<JdbcTemplate> jdbcTemplate) {
+        return jdbcTemplate
+                .<RequestHourlyRollupRepositoryPort>map(PostgresRequestHourlyRollupRepositoryAdapter::new)
+                .orElseGet(InMemoryRequestHourlyRollupRepositoryAdapter::new);
+    }
+
+    @Bean
+    public RequestHourlyRollupService requestHourlyRollupService(
+            RequestHourlyRollupRepositoryPort requestHourlyRollupRepositoryPort) {
+        return new RequestHourlyRollupService(requestHourlyRollupRepositoryPort);
+    }
 }
-
-
