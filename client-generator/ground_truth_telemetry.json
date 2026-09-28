@@ -1,0 +1,58 @@
+{
+  "metadata": {
+    "seed": 42,
+    "days": 30,
+    "vehicles": 200,
+    "base_date": "2026-08-24T00:00:00+00:00"
+  },
+  "telemetry_stats": {
+    "total": 6284,
+    "status_dist": {
+      "COMPLETE": 4823,
+      "MISSING_START": 221,
+      "MISSING_END": 248,
+      "NO_DATA": 163,
+      "INVALID_READING": 104,
+      "PARTIAL": 244,
+      "HOLDER_CHANGED": 197
+    },
+    "rev1": 6000,
+    "rev2": 284,
+    "alerts": 136
+  },
+  "error_stats": {
+    "total": 20463,
+    "sources": {
+      "VEHICLE_COMMAND": 3552,
+      "ASSIGNMENT_BATCH_LINE": 3544,
+      "ORG_SYNC_RUN": 3363,
+      "EXPORT_JOB": 3375,
+      "OUTBOX_EVENT": 3344,
+      "AUDIT_LOG": 3285
+    },
+    "spike_02_count": 6723,
+    "fingerprints_count": 240,
+    "top_fingerprints": {
+      "74314785fa05dbef742b9f696677cf31": 125,
+      "b9f6e18e132e0a673f13a6ffbe437561": 113,
+      "94f6cc285594a73705d8c3b6c3230704": 108,
+      "52bc89a1db45884a5f9a043e02ec97a6": 105,
+      "fd2f3294f27ba3d6a9f5a62ba690b04c": 104,
+      "a78a6d99b99e7c6cee73df7492f51b3e": 104,
+      "55f33e3fa640403efe10382d5e26fb8a": 102,
+      "fc940eac16d7ad31394904d9ac26518b": 100,
+      "f1646f6bb00e735de00e4f0909dc9be1": 100,
+      "05b439176838a3a76bfae911c374446c": 100,
+      "5c94b257cee38c6eea8e2234fbff6c90": 100,
+      "2ff97c583c218aaef8977db217ede4ef": 99,
+      "2ed8ec3103dd0a5ba41c2fcfd27724ae": 99,
+      "940ff65772be6760064a9eb87e5881aa": 98,
+      "52508bfcc12079737fa79745a2d9de43": 98,
+      "c1f2bc7a2ae158ac8e569b67e5aa8e5e": 98,
+      "63baa680eb6df8d49312f22b893c522c": 98,
+      "4a2235dd4c2c58f7c71f8e4704455667": 97,
+      "4bb5f3c8ca94bfbb4390ffe3b91424cb": 97,
+      "d17562c1141891d32ba7623f8a4f01c2": 97
+    }
+  }
+}
