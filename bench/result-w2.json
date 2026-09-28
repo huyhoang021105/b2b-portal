@@ -1,0 +1,11 @@
+{
+  "benchmark": "B1",
+  "timestamp": "2026-09-23T11:00:23.006128+00:00",
+  "duration_seconds": 10.000560998916626,
+  "throughput_msg_per_sec": 496.37,
+  "p95_latency_ms": 2.53,
+  "lost_count": 0,
+  "duplicated_count": 0,
+  "total_requests": 4964,
+  "status": "PASS"
+}
