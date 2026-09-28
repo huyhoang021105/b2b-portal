@@ -22,7 +22,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
         classes = App.class,
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
-                "spring.autoconfigure.exclude=org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration,org.springframework.boot.autoconfigure.data.jdbc.JdbcRepositoriesAutoConfiguration"
+                "spring.autoconfigure.exclude=org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration,org.springframework.boot.autoconfigure.data.jdbc.JdbcRepositoriesAutoConfiguration",
+                // No DataSource here, so the readiness group's "db" member does not exist.
+                "management.endpoint.health.validate-group-membership=false"
         }
 )
 class ReportApplicationTests {
@@ -45,6 +47,13 @@ class ReportApplicationTests {
     @DisplayName("GET /actuator/health/readiness reports UP")
     void readinessProbeReportsUp() {
         assertUp("/actuator/health/readiness");
+    }
+
+    @Test
+    @DisplayName("GET /health/live and /health/ready report UP")
+    void shortProbePathsReportUp() {
+        assertUp("/health/live");
+        assertUp("/health/ready");
     }
 
     private void assertUp(String path) {
