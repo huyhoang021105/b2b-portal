@@ -1,9 +1,13 @@
 server:
   port: 8080
+  # SIGTERM: stop taking new requests, let in-flight ones finish before exiting.
+  shutdown: graceful
 
 spring:
   application:
     name: b2b-reporting-service
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
   datasource:
     url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:b2b_portal}
     username: ${DB_USER:b2b_portal}
@@ -25,6 +29,12 @@ management:
       show-details: always
       probes:
         enabled: true
+      group:
+        # Ready = can serve reports, which needs the DB. Liveness stays DB-free:
+        # a DB outage must not make the orchestrator restart healthy app instances.
+        readiness:
+          include: readinessState,db
+
 logging:
   pattern:
     # Plain-text console (profile "local") shows the trace id too.
