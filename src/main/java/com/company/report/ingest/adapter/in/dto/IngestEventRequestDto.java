@@ -7,6 +7,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 
 import java.time.Instant;
 import java.util.Map;
@@ -25,6 +26,10 @@ public record IngestEventRequestDto(
         @JsonProperty("event_type")
         String eventType,
 
+        @Pattern(
+                regexp = "^[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)*$",
+                message = "tenant_path must be a valid ltree dot-separated path (e.g. vn.xanh_ha_noi.cau_giay)"
+        )
         @JsonProperty("tenant_path")
         String tenantPath,
 
