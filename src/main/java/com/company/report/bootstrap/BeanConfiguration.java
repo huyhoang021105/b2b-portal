@@ -1,8 +1,12 @@
 package com.company.report.bootstrap;
 
 import com.company.report.errorcase.adapter.out.InMemoryErrorCaseRepositoryAdapter;
+import com.company.report.errorcase.adapter.out.InMemoryRequestHourlyRollupRepositoryAdapter;
+import com.company.report.errorcase.adapter.out.PostgresRequestHourlyRollupRepositoryAdapter;
 import com.company.report.errorcase.application.port.ErrorCaseRepositoryPort;
+import com.company.report.errorcase.application.port.RequestHourlyRollupRepositoryPort;
 import com.company.report.errorcase.application.usecase.ErrorCaseService;
+import com.company.report.errorcase.application.usecase.RequestHourlyRollupService;
 import com.company.report.ingest.adapter.out.InMemoryIngestEventRepositoryAdapter;
 import com.company.report.ingest.adapter.out.PostgresIngestEventRepositoryAdapter;
 import com.company.report.ingest.application.port.IngestEventRepositoryPort;
@@ -58,6 +62,18 @@ public class BeanConfiguration {
     public IngestEventService ingestEventService(IngestEventRepositoryPort ingestEventRepositoryPort) {
         return new IngestEventService(ingestEventRepositoryPort);
     }
+
+    // --- Request Hourly Rollup Context (J2) ---
+    @Bean
+    public RequestHourlyRollupRepositoryPort requestHourlyRollupRepositoryPort(Optional<JdbcTemplate> jdbcTemplate) {
+        return jdbcTemplate
+                .<RequestHourlyRollupRepositoryPort>map(PostgresRequestHourlyRollupRepositoryAdapter::new)
+                .orElseGet(InMemoryRequestHourlyRollupRepositoryAdapter::new);
+    }
+
+    @Bean
+    public RequestHourlyRollupService requestHourlyRollupService(
+            RequestHourlyRollupRepositoryPort requestHourlyRollupRepositoryPort) {
+        return new RequestHourlyRollupService(requestHourlyRollupRepositoryPort);
+    }
 }
-
-
