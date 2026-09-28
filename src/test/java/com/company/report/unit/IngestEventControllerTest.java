@@ -3,7 +3,7 @@ package com.company.report.unit;
 import com.company.report.ingest.adapter.in.IngestEventController;
 import com.company.report.ingest.application.port.IngestEventUseCase;
 import com.company.report.shared.adapter.in.GlobalExceptionHandler;
-import com.company.report.shared.adapter.in.TraceIdFilter;
+import com.company.report.shared.adapter.in.web.TraceIdFilter;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import org.junit.jupiter.api.BeforeEach;
