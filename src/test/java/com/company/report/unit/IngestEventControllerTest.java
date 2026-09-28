@@ -147,4 +147,70 @@ class IngestEventControllerTest {
                 .andExpect(jsonPath("$.trace_id").isNotEmpty())
                 .andExpect(jsonPath("$.message").value("Unsupported event_type: unknown.unsupported.event"));
     }
+
+    @Test
+    @DisplayName("Malformed JSON request body should return HTTP 422 without leaking raw payload or sensitive tokens (Tier 2 blocker fix)")
+    void shouldReturn422WithoutLeakingPayloadWhenJsonMalformed() throws Exception {
+        String brokenJsonWithSecret = "{\"token\": \"SECRET-TOKEN-abc\", \"broken\": ";
+
+        mockMvc.perform(post("/api/v1/events")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(brokenJsonWithSecret))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.status").value(422))
+                .andExpect(jsonPath("$.error").value("Unprocessable Entity"))
+                .andExpect(jsonPath("$.message").value("Malformed JSON request body"))
+                .andExpect(jsonPath("$.trace_id").isNotEmpty())
+                .andExpect(jsonPath("$.errors[0]").value("Malformed JSON request body or invalid syntax"))
+                // CRITICAL: Ensure raw payload containing secret token is NEVER exposed
+                .andExpect(jsonPath("$.message").value(not(containsString("SECRET-TOKEN-abc"))))
+                .andExpect(jsonPath("$.errors[0]").value(not(containsString("SECRET-TOKEN-abc"))));
+    }
+
+    @Test
+    @DisplayName("Invalid tenant_path format (e.g. spaces, hyphens) should return HTTP 422 instead of DB error 500")
+    void shouldReturn422WhenTenantPathInvalidFormat() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        String invalidTenantPathBody = """
+                {
+                  "event_id": "%s",
+                  "occurred_at": "2026-09-23T10:00:00Z",
+                  "event_type": "telemetry.ping",
+                  "tenant_path": "vn.xanh-ha noi",
+                  "payload": {"vehicle_id": "VH01"}
+                }
+                """.formatted(eventId);
+
+        mockMvc.perform(post("/api/v1/events")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(invalidTenantPathBody))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.status").value(422))
+                .andExpect(jsonPath("$.errors[0]").value(containsString("tenant_path")));
+    }
+
+    @Test
+    @DisplayName("Unsupported HTTP method (DELETE) should return HTTP 405 Method Not Allowed instead of 500")
+    void shouldReturn405WhenMethodNotSupported() throws Exception {
+        mockMvc.perform(delete("/api/v1/events"))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(jsonPath("$.status").value(405))
+                .andExpect(jsonPath("$.error").value("Method Not Allowed"))
+                .andExpect(jsonPath("$.trace_id").isNotEmpty());
+    }
+
+    @Test
+    @DisplayName("Incoming request should receive X-Trace-Id header on response and match body trace_id")
+    void shouldPropagateXTraceIdHeaderWhenFilterApplied() throws Exception {
+        String customTraceId = "test-custom-trace-id-999";
+        String invalidBody = "{\"broken_json\": ";
+
+        mockMvc.perform(post("/api/v1/events")
+                        .header("X-Trace-Id", customTraceId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(invalidBody))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(header().string("X-Trace-Id", customTraceId))
+                .andExpect(jsonPath("$.trace_id").value(customTraceId));
+    }
 }
