@@ -1,6 +1,7 @@
 package com.company.report.shared.adapter.in;
 
 import com.company.report.shared.adapter.in.dto.ErrorEnvelopeResponse;
+import com.company.report.shared.adapter.in.web.TraceIdFilter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
@@ -31,7 +32,7 @@ public class GlobalExceptionHandler {
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     private String getOrCreateTraceId() {
-        String traceId = MDC.get(TraceIdFilter.TRACE_ID_MDC_KEY);
+        String traceId = MDC.get(TraceIdFilter.MDC_KEY);
         if (traceId == null || traceId.isBlank()) {
             traceId = UUID.randomUUID().toString();
         }
