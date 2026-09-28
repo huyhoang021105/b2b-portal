@@ -27,12 +27,29 @@ services:
       DB_NAME: ${DB_NAME:-b2b_portal}
       DB_USER: ${DB_USER:-b2b_portal}
       DB_PASSWORD: ${DB_PASSWORD:-postgres}
-      SPRING_FLYWAY_ENABLED: "false"
+      SPRING_FLYWAY_ENABLED: "true"
     ports:
       - "${SERVER_PORT:-8080}:8080"
     depends_on:
       postgres:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health | grep UP || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  client:
+    build:
+      context: ./client-generator
+      dockerfile: Dockerfile
+    environment:
+      INGEST_URL: http://app:8080/api/v1/events
+    depends_on:
+      app:
+        condition: service_healthy
 
 volumes:
   postgres_data:
+
+
