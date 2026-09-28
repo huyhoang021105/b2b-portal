@@ -22,3 +22,6 @@ build/
 .env
 .DS_Store
 Thumbs.db
+
+# Corporate CA for docker build behind TLS-inspecting proxy (see Dockerfile)
+certs/*.crt
