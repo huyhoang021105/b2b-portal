@@ -59,5 +59,3 @@ public class BeanConfiguration {
         return new IngestEventService(ingestEventRepositoryPort);
     }
 }
-
-
