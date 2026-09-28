@@ -31,6 +31,9 @@ dependencies {
     implementation("org.flywaydb:flyway-core")
     implementation("org.flywaydb:flyway-database-postgresql")
 
+    // JSON log lines (one object per line, MDC traceId included)
+    implementation("net.logstash.logback:logstash-logback-encoder:8.0")
+
     // Testing
     testImplementation(platform("org.testcontainers:testcontainers-bom:1.20.2"))
     testImplementation("org.springframework.boot:spring-boot-starter-test")

@@ -2,6 +2,15 @@
 FROM eclipse-temurin:17-jdk-jammy AS builder
 WORKDIR /workspace
 
+# Mạng công ty chặn và giải mã TLS: nạp CA nội bộ (nếu có) để Gradle tải được.
+# certs/ không có file .crt nào thì vòng lặp bỏ qua.
+COPY certs/ /tmp/certs/
+RUN for f in /tmp/certs/*.crt; do \
+      [ -f "$f" ] || continue; \
+      keytool -importcert -noprompt -cacerts -storepass changeit \
+              -alias "$(basename "$f" .crt)" -file "$f"; \
+    done
+
 COPY gradlew .
 COPY gradle gradle
 COPY build.gradle.kts .

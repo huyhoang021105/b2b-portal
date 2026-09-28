@@ -16,7 +16,7 @@ spring:
     hikari:
       initialization-fail-timeout: -1
   flyway:
-    enabled: ${SPRING_FLYWAY_ENABLED:false}
+    enabled: ${SPRING_FLYWAY_ENABLED:true}
     baseline-on-migrate: true
 
 management:
@@ -35,3 +35,7 @@ management:
         readiness:
           include: readinessState,db
 
+logging:
+  pattern:
+    # Plain-text console (profile "local") shows the trace id too.
+    level: "%5p [%X{traceId:-}]"
