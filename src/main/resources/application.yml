@@ -25,4 +25,7 @@ management:
       show-details: always
       probes:
         enabled: true
-
+logging:
+  pattern:
+    # Plain-text console (profile "local") shows the trace id too.
+    level: "%5p [%X{traceId:-}]"
