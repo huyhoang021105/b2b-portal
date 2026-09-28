@@ -27,7 +27,7 @@ services:
       DB_NAME: ${DB_NAME:-b2b_portal}
       DB_USER: ${DB_USER:-b2b_portal}
       DB_PASSWORD: ${DB_PASSWORD:-postgres}
-      SPRING_FLYWAY_ENABLED: "false"
+      SPRING_FLYWAY_ENABLED: "true"
     ports:
       - "${SERVER_PORT:-8080}:8080"
     depends_on:
