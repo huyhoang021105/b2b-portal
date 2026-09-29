@@ -5,6 +5,7 @@ plugins {
 }
 
 extra["testcontainers.version"] = "1.20.2"
+extra["tomcat.version"] = "10.1.60"
 
 group = "com.company"
 version = "0.0.1-SNAPSHOT"
