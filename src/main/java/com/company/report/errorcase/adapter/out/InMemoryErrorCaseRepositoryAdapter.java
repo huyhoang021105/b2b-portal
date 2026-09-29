@@ -33,6 +33,15 @@ public class InMemoryErrorCaseRepositoryAdapter implements ErrorCaseRepositoryPo
     }
 
     @Override
+    public java.util.Optional<ErrorCase> findByFingerprint(String fingerprint) {
+        return store.stream()
+                .filter(ec -> ec.getFingerprint().equals(fingerprint) &&
+                        ec.getStatus() != com.company.report.errorcase.domain.ErrorCaseStatus.RESOLVED &&
+                        ec.getStatus() != com.company.report.errorcase.domain.ErrorCaseStatus.WONT_FIX)
+                .findFirst();
+    }
+
+    @Override
     public void save(ErrorCase errorCase) {
         store.removeIf(ec -> ec.getId().equals(errorCase.getId()));
         store.add(errorCase);

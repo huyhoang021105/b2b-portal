@@ -1,0 +1,114 @@
+package com.company.report.errorcase.adapter.out;
+
+import com.company.report.errorcase.application.port.ErrorCaseRepositoryPort;
+import com.company.report.errorcase.domain.ErrorCase;
+import com.company.report.errorcase.domain.ErrorCaseStatus;
+import com.company.report.errorcase.domain.ErrorSeverity;
+import org.springframework.dao.EmptyResultDataAccessException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.sql.Timestamp;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+
+public class PostgresErrorCaseRepositoryAdapter implements ErrorCaseRepositoryPort {
+
+    private static final String SQL_SELECT_ALL = """
+            SELECT id, fingerprint, source, component, error_code, severity, status,
+                   occurrence_count, first_seen_at, last_seen_at
+            FROM ops.error_case
+            ORDER BY last_seen_at DESC
+            """;
+
+    private static final String SQL_SELECT_BY_COMPONENT = """
+            SELECT id, fingerprint, source, component, error_code, severity, status,
+                   occurrence_count, first_seen_at, last_seen_at
+            FROM ops.error_case
+            WHERE component = ?
+            ORDER BY last_seen_at DESC
+            """;
+
+    private static final String SQL_SELECT_BY_FINGERPRINT = """
+            SELECT id, fingerprint, source, component, error_code, severity, status,
+                   occurrence_count, first_seen_at, last_seen_at
+            FROM ops.error_case
+            WHERE fingerprint = ? AND status NOT IN ('RESOLVED', 'WONT_FIX')
+            LIMIT 1
+            """;
+
+    private static final String SQL_UPSERT = """
+            INSERT INTO ops.error_case (
+                id, fingerprint, source, component, error_category, error_code,
+                title, severity, occurrence_count, first_seen_at, last_seen_at, status, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, now())
+            ON CONFLICT (id) DO UPDATE SET
+                occurrence_count = EXCLUDED.occurrence_count,
+                last_seen_at     = EXCLUDED.last_seen_at,
+                status           = EXCLUDED.status,
+                updated_at       = now()
+            """;
+
+    private static final RowMapper<ErrorCase> ROW_MAPPER = (rs, rowNum) -> new ErrorCase(
+            rs.getString("id"),
+            rs.getString("fingerprint"),
+            rs.getString("source"),
+            rs.getString("component"),
+            rs.getString("error_code"),
+            ErrorSeverity.valueOf(rs.getString("severity")),
+            ErrorCaseStatus.valueOf(rs.getString("status")),
+            rs.getLong("occurrence_count"),
+            rs.getTimestamp("first_seen_at").toInstant(),
+            rs.getTimestamp("last_seen_at").toInstant()
+    );
+
+    private final JdbcTemplate jdbcTemplate;
+
+    public PostgresErrorCaseRepositoryAdapter(JdbcTemplate jdbcTemplate) {
+        this.jdbcTemplate = Objects.requireNonNull(jdbcTemplate, "jdbcTemplate must not be null");
+    }
+
+    @Override
+    public List<ErrorCase> findAll() {
+        return jdbcTemplate.query(SQL_SELECT_ALL, ROW_MAPPER);
+    }
+
+    @Override
+    public List<ErrorCase> findByComponent(String component) {
+        return jdbcTemplate.query(SQL_SELECT_BY_COMPONENT, ROW_MAPPER, component);
+    }
+
+    @Override
+    public Optional<ErrorCase> findByFingerprint(String fingerprint) {
+        try {
+            ErrorCase result = jdbcTemplate.queryForObject(SQL_SELECT_BY_FINGERPRINT, ROW_MAPPER, fingerprint);
+            return Optional.ofNullable(result);
+        } catch (EmptyResultDataAccessException e) {
+            return Optional.empty();
+        }
+    }
+
+    @Override
+    @Transactional
+    public void save(ErrorCase errorCase) {
+        String errorCategory = errorCase.getSource().toUpperCase();
+        String title = errorCase.getErrorCode() + " in " + errorCase.getComponent();
+        jdbcTemplate.update(
+                SQL_UPSERT,
+                errorCase.getId(),
+                errorCase.getFingerprint(),
+                errorCase.getSource(),
+                errorCase.getComponent(),
+                errorCategory,
+                errorCase.getErrorCode(),
+                title,
+                errorCase.getSeverity().name(),
+                (int) errorCase.getOccurrenceCount(),
+                Timestamp.from(errorCase.getFirstSeenAt()),
+                Timestamp.from(errorCase.getLastSeenAt()),
+                errorCase.getStatus().name()
+        );
+    }
+}

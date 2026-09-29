@@ -7,5 +7,6 @@ import java.util.List;
 public interface ErrorCaseRepositoryPort {
     List<ErrorCase> findAll();
     List<ErrorCase> findByComponent(String component);
+    java.util.Optional<ErrorCase> findByFingerprint(String fingerprint);
     void save(ErrorCase errorCase);
 }
