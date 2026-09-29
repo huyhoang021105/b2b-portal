@@ -1,6 +1,11 @@
 -- Synthetic volume for EXPLAIN only (never run on the dev/real DB): psql -v vehicles=100000 -v days=30
 -- Tenant tree: vn -> 20 org regions -> 10 branches each = 221 nodes. Last snapshot day: 2026-09-22.
 \set ON_ERROR_STOP on
+-- The compose Postgres has Docker's default 64 MB /dev/shm: parallel workers (query and
+-- VACUUM) allocate shared memory there and fail on millions of rows. Single-process only,
+-- which also keeps the before/after plans comparable.
+SET max_parallel_workers_per_gather = 0;
+SET max_parallel_maintenance_workers = 0;
 \set end_date '''2026-09-22'''
 
 INSERT INTO identity.biz_type (id, tier, display_name)

@@ -2,6 +2,8 @@
 -- fleet_rollup is the SQL of PostgresFleetDailyRollupQueryAdapter, copied with $1/$2 for the
 -- named parameters. Keep the two in sync when the adapter SQL changes.
 
+SET max_parallel_workers_per_gather = 0;   -- see fleet_seed_volume.sql
+
 PREPARE fleet_rollup(date, text) AS
 -- The date is written as CAST($1 AS date) everywhere, not read from a
 -- params CTE: a CTE value is unknown at plan time, so "snapshot_date = p.d" became a
