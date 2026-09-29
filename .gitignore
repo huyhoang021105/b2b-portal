@@ -17,6 +17,7 @@ build/
 .idea/
 *.iml
 .vscode/
+bin/
 
 # Environment & OS
 .env
