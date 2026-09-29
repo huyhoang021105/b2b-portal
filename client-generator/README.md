@@ -2,7 +2,7 @@
 
 | File | Của ai | Sinh gì |
 |---|---|---|
-| `client_generator.py` | J2 (+ J1 nối bản tin fleet vào `--mode push`) | `telemetry.ping`, `ops.error`, bench B1 |
+| `client_generator.py` | J2 (+ J1: bản tin fleet trong `--mode push`, bench nhiều client) | `telemetry.ping`, `ops.error`, bench B1 |
 | `fleet_generator.py` | J1 | `vehicle.state.changed` 30 ngày + `ground_truth_fleet.json` |
 
 ## Fleet (J1)
