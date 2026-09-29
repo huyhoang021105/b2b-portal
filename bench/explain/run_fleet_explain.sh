@@ -16,10 +16,10 @@ psql_x() { docker exec -i "$PG" psql -q -v ON_ERROR_STOP=1 -U "$USER_DB" "$@"; }
 echo "[1/4] fresh database b2b_explain, migrations before V11 applied with psql (no data)"
 psql_x -d postgres -c "DROP DATABASE IF EXISTS b2b_explain" -c "CREATE DATABASE b2b_explain"
 # Not pg_dump: its restore runs with an empty search_path and breaks on the ltree
-# comparison inside V1's trigger WHEN clauses. Plain migration files work as Flyway runs them.
+# comparison inside V1's trigger WHEN clauses. One transaction per file, like Flyway.
 for f in $(ls src/main/resources/db/migration/V*__*.sql | sort -V); do
   v=$(basename "$f" | sed -E 's/^V([0-9]+)__.*/\1/')
-  if [ "$v" -lt 11 ]; then psql_x -d b2b_explain < "$f" >/dev/null; fi
+  if [ "$v" -lt 11 ]; then psql_x --single-transaction -d b2b_explain < "$f" >/dev/null; fi
 done
 
 echo "[2/4] seeding ${VEHICLES:-100000} vehicles x ${DAYS:-30} days (takes a few minutes)"
