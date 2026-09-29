@@ -39,7 +39,7 @@ for f in before after; do
   awk '/^### /{if(q)print q" | "t" | "b" | "idx; q=$2; t=""; b=""; idx=""; next}
        /Execution Time/{t=$3" ms"}
        /Buffers:/ && b==""{sub(/^ */,""); b=$0}
-       /using [a-z_]+/{match($0,/using [a-z_]+/); n=substr($0,RSTART+6,RLENGTH-6); if(index(idx,n)==0) idx=idx" "n}
+       /(using|Scan on) idx_[a-z0-9_]+/{match($0,/idx_[a-z0-9_]+/); n=substr($0,RSTART,RLENGTH); if(index(idx,n)==0) idx=idx" "n}
        END{print q" | "t" | "b" | "idx}' "$OUT/$f.txt"
 done
 echo "Full plans: $OUT/before.txt $OUT/after.txt"

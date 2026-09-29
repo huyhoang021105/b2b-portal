@@ -3,9 +3,10 @@
 -- named parameters. Keep the two in sync when the adapter SQL changes.
 
 PREPARE fleet_rollup(date, text) AS
-WITH params AS (
-    SELECT CAST($1 AS date) AS d
-),
+-- The date is written as CAST($1 AS date) everywhere, not read from a
+-- params CTE: a CTE value is unknown at plan time, so "snapshot_date = p.d" became a
+-- join filter and the (date, path) index could not be used (docs/explain-w2-j1.md).
+WITH
 -- Every tenant node under the requested scope gets a row, even with 0 vehicles.
 scopes AS (
     SELECT tenant_path AS scope_path
@@ -23,9 +24,8 @@ current_day AS (
            count(*) FILTER (WHERE NOT v.has_active_driver
                               AND v.unassigned_days > 7)                     AS unassigned_over_7d
     FROM scopes s
-    CROSS JOIN params p
     LEFT JOIN rpt.vehicle_daily_snapshot v
-           ON v.snapshot_date = p.d
+           ON v.snapshot_date = CAST($1 AS date)
           AND v.owning_tenant_path <@ s.scope_path
     GROUP BY s.scope_path
 ),
@@ -34,13 +34,14 @@ current_day AS (
 presence AS (
     SELECT s.scope_path,
            v.vehicle_id,
-           bool_or(v.snapshot_date = p.d)     AS in_d,
-           bool_or(v.snapshot_date = p.d - 1) AS in_d1,
-           bool_or(v.snapshot_date = p.d - 7) AS in_d7
+           bool_or(v.snapshot_date = CAST($1 AS date))     AS in_d,
+           bool_or(v.snapshot_date = CAST($1 AS date) - 1) AS in_d1,
+           bool_or(v.snapshot_date = CAST($1 AS date) - 7) AS in_d7
     FROM scopes s
-    CROSS JOIN params p
     JOIN rpt.vehicle_daily_snapshot v
-      ON v.snapshot_date IN (p.d, p.d - 1, p.d - 7)
+      ON v.snapshot_date IN (CAST($1 AS date),
+                             CAST($1 AS date) - 1,
+                             CAST($1 AS date) - 7)
      AND v.owning_tenant_path <@ s.scope_path
     GROUP BY s.scope_path, v.vehicle_id
 ),
@@ -57,11 +58,10 @@ diff AS (
 baseline AS (
     SELECT EXISTS (SELECT 1 FROM ops.job_run_log j
                    WHERE j.job_name = 'fleet_vehicle_snapshot' AND j.status = 'SUCCESS'
-                     AND j.target_date = p.d - 1) AS has_d1,
+                     AND j.target_date = CAST($1 AS date) - 1) AS has_d1,
            EXISTS (SELECT 1 FROM ops.job_run_log j
                    WHERE j.job_name = 'fleet_vehicle_snapshot' AND j.status = 'SUCCESS'
-                     AND j.target_date = p.d - 7) AS has_d7
-    FROM params p
+                     AND j.target_date = CAST($1 AS date) - 7) AS has_d7
 )
 SELECT c.scope_path::text AS scope_path,
        c.total_vehicles, c.operational_count, c.maintenance_count, c.retired_count,

@@ -45,7 +45,31 @@ Btree không phục vụ được `<@` của ltree, nên index kết hợp phả
 - Với `(scope_path, snapshot_date)`, cột so bằng đứng trước. Postgres nhảy thẳng tới X, rồi đọc liền một đoạn 90 entry đã sắp theo ngày, nên không cần sort.
 - Quy tắc rút ra: **cột so bằng đứng trước, cột khoảng đứng sau**. PK vẫn giữ thứ tự cũ vì nó phục vụ việc upsert theo grain và query "mọi scope của ngày D".
 
-## 4. Kết quả
+## 4. Phát hiện khi đo: CTE `params` chặn index
+
+Lần đo đầu (bộ nhanh 20.000 xe × 10 ngày) cho thấy tạo index 1 xong mà `rollup_wide` **không đổi**, vì Postgres vẫn chọn GiST cũ. Plan chỉ ra lý do:
+
+```
+-> Nested Loop Left Join ... rows=59382
+   Join Filter: (v.snapshot_date = p_1.d)
+   Rows Removed by Join Filter: 534435
+   -> Index Scan using idx_vehicle_daily_snapshot_tenant_path_gist ... rows=2687 loops=221
+      Index Cond: (owning_tenant_path <@ s.scope_path)
+```
+
+- Bản đầu của query lấy ngày D từ một CTE `params`. CTE này được tham chiếu nhiều lần nên Postgres materialize nó, và giá trị `p.d` không được biết lúc lập plan.
+- Vì vậy `snapshot_date = p.d` không vào được `Index Cond`, mà thành `Join Filter` chạy **sau khi** đã đọc dữ liệu. Postgres chỉ tìm theo path, đọc xe của mọi ngày rồi bỏ đi: 534k dòng bị loại ở `current_day`, 415k dòng ở `presence`.
+- **Sửa:** viết thẳng `CAST(:snapshotDate AS date)` ở từng chỗ (vẫn là tham số bind, không nối chuỗi). Chạy lại trên cùng bộ dữ liệu:
+
+| `rollup_wide`, 20k xe × 10 ngày | Thời gian | Buffers (shared hit) | Index dùng |
+|---|---|---|---|
+| Query cũ, trước V11 | 1.690 ms | 1.203.750 | GiST `(owning_tenant_path)` |
+| Query cũ, sau V11 | 1.543 ms | 1.203.750 | GiST `(owning_tenant_path)`, index mới bị bỏ qua |
+| Query mới, sau V11 | 897 ms | 97.507 | GiST `(snapshot_date, owning_tenant_path)` |
+
+**Bài học:** index chỉ có tác dụng khi điều kiện lọc so cột với một giá trị Postgres biết được lúc lập plan. Tạo index xong phải EXPLAIN lại để chắc Postgres dùng nó.
+
+## 5. Kết quả bộ đầy đủ (100k xe × 30 ngày)
 
 > Phần này điền sau khi chạy `bench/explain/run_fleet_explain.sh`.
 
@@ -55,7 +79,7 @@ Btree không phục vụ được `<@` của ltree, nên index kết hợp phả
 | `rollup_branch` | _chưa đo_ | _chưa đo_ | |
 | `trend_90d` | _chưa đo_ | _chưa đo_ | |
 
-## 5. Nút thắt khi có 100k xe
+## 6. Nút thắt khi có 100k xe
 
 > Kết luận dưới đây sẽ được đối chiếu lại với plan thật.
 
