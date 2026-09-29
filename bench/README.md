@@ -68,3 +68,15 @@ python3 bench/aggregate_b1.py --run-id w2-scale3
 ```
 
 Nếu không đặt `CLIENT_MODE`, client chạy `--mode push` như cũ, tức là đẩy bộ dữ liệu 30 ngày.
+
+### 3.4. Kết quả (run `w2-scale3`, 2026-09-29)
+
+| Chỉ số | Giá trị |
+|---|---|
+| Client | 3 × 60 giây |
+| Thông lượng | **653,99 msg/s** (mỗi client khoảng 218 msg/s) |
+| p95 | **6,3 ms** |
+| Request / dòng trong DB | 39 243 / 39 243 |
+| `lost` / `duplicated` / `rejected` | **0 / 0 / 0**, PASS |
+
+So với lần 1 client (496 msg/s, p95 2,53 ms, máy khác): thêm client thì thông lượng tăng nhưng không tăng gấp 3, còn p95 tăng khoảng 2,5 lần. Mỗi client chờ response rồi mới gửi tiếp, nên độ trễ phía server (một lần commit cho mỗi bản tin) đang là giới hạn. Muốn xác nhận nút thắt thì cần so thêm cấu hình, ví dụ 1 và 3 client trên cùng máy này, hoặc thay đổi Hikari pool.
