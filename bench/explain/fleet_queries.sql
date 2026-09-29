@@ -68,10 +68,11 @@ baseline AS (
 SELECT c.scope_path::text AS scope_path,
        c.total_vehicles, c.operational_count, c.maintenance_count, c.retired_count,
        c.assigned_count, c.unassigned_count, c.unassigned_over_7d,
-       CASE WHEN b.has_d1 THEN COALESCE(d.added_1d, 0)   END AS added_1d,
-       CASE WHEN b.has_d1 THEN COALESCE(d.removed_1d, 0) END AS removed_1d,
-       CASE WHEN b.has_d7 THEN COALESCE(d.added_7d, 0)   END AS added_7d,
-       CASE WHEN b.has_d7 THEN COALESCE(d.removed_7d, 0) END AS removed_7d
+       -- count() is bigint; integer like the rpt table, and so JDBC can read it as Integer (nullable)
+       CAST(CASE WHEN b.has_d1 THEN COALESCE(d.added_1d, 0)   END AS integer) AS added_1d,
+       CAST(CASE WHEN b.has_d1 THEN COALESCE(d.removed_1d, 0) END AS integer) AS removed_1d,
+       CAST(CASE WHEN b.has_d7 THEN COALESCE(d.added_7d, 0)   END AS integer) AS added_7d,
+       CAST(CASE WHEN b.has_d7 THEN COALESCE(d.removed_7d, 0) END AS integer) AS removed_7d
 FROM current_day c
 CROSS JOIN baseline b
 LEFT JOIN diff d ON d.scope_path = c.scope_path
