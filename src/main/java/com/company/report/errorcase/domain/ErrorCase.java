@@ -52,4 +52,25 @@ public class ErrorCase {
     public long getOccurrenceCount() { return occurrenceCount; }
     public Instant getFirstSeenAt() { return firstSeenAt; }
     public Instant getLastSeenAt() { return lastSeenAt; }
+
+    public ErrorCase withOccurrence(Instant occurredAt) {
+        Objects.requireNonNull(occurredAt, "occurredAt must not be null");
+        ErrorCaseStatus newStatus = (this.status == ErrorCaseStatus.RESOLVED || this.status == ErrorCaseStatus.WONT_FIX)
+                ? ErrorCaseStatus.REOPENED
+                : this.status;
+        Instant newFirstSeenAt = occurredAt.isBefore(this.firstSeenAt) ? occurredAt : this.firstSeenAt;
+        Instant newLastSeenAt = occurredAt.isAfter(this.lastSeenAt) ? occurredAt : this.lastSeenAt;
+        return new ErrorCase(
+                this.id,
+                this.fingerprint,
+                this.source,
+                this.component,
+                this.errorCode,
+                this.severity,
+                newStatus,
+                this.occurrenceCount + 1,
+                newFirstSeenAt,
+                newLastSeenAt
+        );
+    }
 }
