@@ -1,0 +1,65 @@
+# EXPLAIN trước/sau cho 2 index của báo cáo Fleet — Track J1
+
+- Migration: `V11__rpt_fleet_rollup_indexes.sql`
+- Chạy lại toàn bộ phép đo: `bench/explain/run_fleet_explain.sh`
+- Plan đầy đủ: `bench/explain/out/before.txt`, `bench/explain/out/after.txt`
+- Dữ liệu đo: **dữ liệu giả** do `bench/explain/fleet_seed_volume.sql` sinh ra. Gồm 100.000 xe × 30 ngày (khoảng 2,97 triệu dòng snapshot), cây tenant 221 node (`vn` → 20 org → 10 branch mỗi org), và 365 ngày rollup × 221 scope (80.665 dòng). Script chạy trong database riêng `b2b_explain`, không đụng dữ liệu dev.
+
+## 1. Hai query được đo
+
+| Query | Dùng ở đâu | Điều kiện lọc |
+|---|---|---|
+| `fleet_rollup` | `PostgresFleetDailyRollupQueryAdapter` (Phase 2), API `/reports/fleet-overview` | Với mỗi node scope: `snapshot_date = D AND owning_tenant_path <@ scope`. Ngoài ra đọc D-1 và D-7 để tính added/removed |
+| `fleet_trend` | Báo cáo "Trend số xe theo ngày / tuần" trong contract (API tuần 5) | `scope_path = X AND snapshot_date BETWEEN a AND b` |
+
+Mỗi query đo hai trường hợp:
+- `rollup_wide`: scope `vn`, cả 221 node.
+- `rollup_branch`: scope là một branch, tức một node.
+
+## 2. Index đã có trước V11
+
+| Bảng | Index | Cột |
+|---|---|---|
+| `vehicle_daily_snapshot` | PK | btree `(snapshot_date, vehicle_id)` |
+| `vehicle_daily_snapshot` | `idx_vehicle_daily_snapshot_tenant_path_gist` | GiST `(owning_tenant_path)` |
+| `vehicle_daily_snapshot` | `idx_vehicle_daily_snapshot_status` | btree `(snapshot_date, status)` |
+| `fleet_daily_rollup` | PK | btree `(snapshot_date, scope_path)` |
+| `fleet_daily_rollup` | `idx_fleet_daily_rollup_scope_gist` | GiST `(scope_path)` |
+
+## 3. Hai index thêm ở V11 và lý do chọn
+
+### 3.1. GiST `(snapshot_date, owning_tenant_path)` trên `vehicle_daily_snapshot`
+
+Query rollup join mỗi node scope với snapshot theo **hai** điều kiện cùng lúc: ngày bằng D, và path nằm dưới scope. Trước V11 không có index nào phủ cả hai:
+- PK `(snapshot_date, …)` chỉ thu hẹp được theo ngày. Với mỗi node, nó lấy toàn bộ khoảng 100.000 xe của ngày D rồi mới lọc `<@` từng dòng.
+- GiST `(owning_tenant_path)` chỉ thu hẹp được theo path. Với mỗi node, nó lấy xe của node đó ở **mọi** ngày trong bảng rồi mới lọc ngày.
+
+Btree không phục vụ được `<@` của ltree, nên index kết hợp phải là GiST. Muốn GiST chứa được cột `date` thì cần extension `btree_gist`.
+
+### 3.2. Btree `(scope_path, snapshot_date)` trên `fleet_daily_rollup`
+
+Đây là câu trả lời cho câu hỏi **"vì sao thứ tự cột trong composite index lại quan trọng"**. PK `(snapshot_date, scope_path)` và index mới gồm **cùng hai cột nhưng đảo thứ tự**:
+
+- Query trend lọc `scope_path = X` (so bằng) và `snapshot_date BETWEEN` (khoảng).
+- Với PK, cột đầu là cột khoảng. Postgres phải quét mọi dòng trong 90 ngày, tức 90 × 221 = 19.890 entry, để giữ lại 90 dòng của scope X.
+- Với `(scope_path, snapshot_date)`, cột so bằng đứng trước. Postgres nhảy thẳng tới X, rồi đọc liền một đoạn 90 entry đã sắp theo ngày, nên không cần sort.
+- Quy tắc rút ra: **cột so bằng đứng trước, cột khoảng đứng sau**. PK vẫn giữ thứ tự cũ vì nó phục vụ việc upsert theo grain và query "mọi scope của ngày D".
+
+## 4. Kết quả
+
+> Phần này điền sau khi chạy `bench/explain/run_fleet_explain.sh`.
+
+| Query | Trước V11 | Sau V11 | Index dùng sau V11 |
+|---|---|---|---|
+| `rollup_wide` | _chưa đo_ | _chưa đo_ | |
+| `rollup_branch` | _chưa đo_ | _chưa đo_ | |
+| `trend_90d` | _chưa đo_ | _chưa đo_ | |
+
+## 5. Nút thắt khi có 100k xe
+
+> Kết luận dưới đây sẽ được đối chiếu lại với plan thật.
+
+- Query rollup đếm mỗi xe một lần **cho mỗi tổ tiên** của nó, tức 3 lần với cây 3 tầng. Riêng CTE `presence` còn đọc 3 ngày (D, D-1, D-7), nên với 100k xe nó tạo khoảng 100k × 3 tầng × 3 ngày ≈ 900k dòng trung gian trước bước `GROUP BY (scope_path, vehicle_id)`. Dự đoán đây là node nặng nhất của plan.
+- **Hướng sửa (cho job tuần 3, không làm trong tuần này):** gom theo path lá trước.
+  - Các chỉ số đếm: `GROUP BY owning_tenant_path` chỉ còn khoảng 200 dòng, sau đó mới join với 221 scope để cộng dồn lên tổ tiên. Các số đếm cộng thẳng được vì mỗi xe chỉ nằm ở một path lá.
+  - Added/removed **không** cộng thẳng từ lá lên được: xe chuyển giữa hai branch cùng org bị tính removed/added ở lá nhưng không đổi ở org. Cách đúng là join snapshot D với D-1 theo `vehicle_id`, lấy cặp `(path_D, path_D-1)` (NULL khi xe không có ở ngày đó), rồi `GROUP BY` cặp này. Số cặp khác nhau rất ít. Với mỗi scope `s`, xe tính là added khi `path_D <@ s` và `path_D-1` không `<@ s`.
