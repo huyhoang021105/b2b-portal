@@ -7,6 +7,8 @@ import argparse, hashlib, json, os, random, time, urllib.error, urllib.request
 from datetime import datetime, timedelta, timezone
 from uuid import UUID, uuid5, NAMESPACE_DNS
 
+from fleet_generator import build_parser as fleet_parser, generate_events as fleet_events
+
 NS_J2 = uuid5(NAMESPACE_DNS, "b2b-portal.j2.internal")
 DATA_STATUSES = ["COMPLETE", "MISSING_START", "MISSING_END", "NO_DATA", "INVALID_READING", "PARTIAL", "HOLDER_CHANGED"]
 ERROR_SOURCES = [
@@ -152,7 +154,9 @@ def main():
         run_benchmark(args.url, args.duration, args.seed)
     elif args.mode == "push":
         tel, err, _ = generate_dataset(args.seed, days=5, num_vehicles=50)
-        events = tel + err
+        # J1: full 30-day fleet stream, so the DB can be checked against ground_truth_fleet.json
+        fleet = fleet_events(fleet_parser().parse_args(["--seed", str(args.seed)]))
+        events = tel + err + fleet
         random.Random(args.seed).shuffle(events)
         for idx, ev in enumerate(events):
             post_event(args.url, ev)
