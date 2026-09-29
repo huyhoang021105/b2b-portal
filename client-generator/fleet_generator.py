@@ -246,6 +246,20 @@ def write_ground_truth(path, meta, summary, rollup):
         f.write("\n]\n}\n")
 
 
+def write_snapshots(path, snapshots, only_dates=None):
+    keep = set(only_dates.split(",")) if only_dates else None
+    with open(path, "w") as f:
+        f.write("snapshot_date,vehicle_id,tenant_path,status,driver_id,unassigned_days,is_new,status_changed\n")
+        for d, snap in enumerate(snapshots):
+            day = (START_DATE + timedelta(days=d)).isoformat()
+            if keep and day not in keep:
+                continue
+            for r in sorted(snap.values(), key=lambda r: r["vehicle_id"]):
+                f.write(f"{day},{r['vehicle_id']},{r['tenant_path']},{r['status']},"
+                        f"{'' if r['driver_id'] is None else r['driver_id']},{r['unassigned_days']},"
+                        f"{str(r['is_new']).lower()},{str(r['status_changed']).lower()}\n")
+
+
 def build_parser():
     p = argparse.ArgumentParser(description="J1 fleet events + ground truth")
     p.add_argument("--seed", type=int, default=42)
@@ -265,6 +279,8 @@ def build_parser():
     p.add_argument("--bad-status-rate", type=float, default=0.0, help="events with an unknown status")
     p.add_argument("--output", default="client-generator/ground_truth_fleet.json")
     p.add_argument("--events-out", help="optional: write the event stream as JSON lines")
+    p.add_argument("--snapshots-out", help="optional: write vehicle snapshots as CSV (golden test fixture)")
+    p.add_argument("--snapshot-dates", help="comma-separated YYYY-MM-DD to keep in --snapshots-out (default: all)")
     return p
 
 
@@ -278,7 +294,7 @@ def main():
     args = build_parser().parse_args()
     events = generate_events(args)
     snapshots, rollup = ground_truth(events, args.days)
-    meta = {k: v for k, v in vars(args).items() if k not in ("output", "events_out")}
+    meta = {k: v for k, v in vars(args).items() if k not in ("output", "events_out", "snapshots_out", "snapshot_dates")}
     meta |= {"start_date": START_DATE.isoformat(),
              "end_date": (START_DATE + timedelta(days=args.days - 1)).isoformat(),
              "timezone": "+07:00", "tenants": [t[0] for t in TENANTS],
@@ -287,6 +303,8 @@ def main():
     if args.events_out:
         with open(args.events_out, "w") as f:
             f.writelines(json.dumps(e, sort_keys=True) + "\n" for e in events)
+    if args.snapshots_out:
+        write_snapshots(args.snapshots_out, snapshots, args.snapshot_dates)
     print(f"[+] {args.output}: {len(rollup)} rollup rows, {meta['events_sent']} events "
           f"({meta['events_unique']} unique)")
 
