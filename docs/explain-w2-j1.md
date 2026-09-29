@@ -71,19 +71,39 @@ Lần đo đầu (bộ nhanh 20.000 xe × 10 ngày) cho thấy tạo index 1 xon
 
 ## 5. Kết quả bộ đầy đủ (100k xe × 30 ngày)
 
-> Phần này điền sau khi chạy `bench/explain/run_fleet_explain.sh`.
+Khoảng 2,97 triệu dòng snapshot, 221 node, chạy một tiến trình (xem mục 7). Plan đầy đủ nằm trong `bench/explain/out/`.
 
 | Query | Trước V11 | Sau V11 | Index dùng sau V11 |
 |---|---|---|---|
-| `rollup_wide` | _chưa đo_ | _chưa đo_ | |
-| `rollup_branch` | _chưa đo_ | _chưa đo_ | |
-| `trend_90d` | _chưa đo_ | _chưa đo_ | |
+| `rollup_wide` (221 node) | 21.897 ms, 18.070.744 buffer (4,73 triệu đọc từ đĩa) | **2.765 ms**, 473.696 buffer | GiST `(snapshot_date, owning_tenant_path)` |
+| `rollup_branch` (1 node) | 21,9 ms, 2.752 buffer | **4,5 ms**, 2.041 buffer | GiST `(snapshot_date, owning_tenant_path)` |
+| `trend_90d` | 1,23 ms, 374 buffer | **0,14 ms**, 96 buffer | btree `(scope_path, snapshot_date)` |
 
-## 6. Nút thắt khi có 100k xe
+Buffer = shared hit + read của node gốc.
 
-> Kết luận dưới đây sẽ được đối chiếu lại với plan thật.
+- **`rollup_wide` nhanh hơn khoảng 8 lần và đọc ít hơn khoảng 38 lần.** Trước V11, mỗi lần tìm theo scope phải đọc xe của cả 30 ngày rồi bỏ 29 ngày (4,7 triệu block đọc từ đĩa). Sau V11, mỗi lần tìm chỉ lấy đúng xe của các ngày cần.
+- **`trend_90d` nhanh hơn khoảng 9 lần.** Trước V11, Postgres dùng GiST `(scope_path)` rồi lọc 365 ngày xuống còn 90. Sau V11, nó nhảy thẳng tới scope rồi đọc liền 90 entry đã sắp theo ngày, không cần bước sort.
 
-- Query rollup đếm mỗi xe một lần **cho mỗi tổ tiên** của nó, tức 3 lần với cây 3 tầng. Riêng CTE `presence` còn đọc 3 ngày (D, D-1, D-7), nên với 100k xe nó tạo khoảng 100k × 3 tầng × 3 ngày ≈ 900k dòng trung gian trước bước `GROUP BY (scope_path, vehicle_id)`. Dự đoán đây là node nặng nhất của plan.
+## 6. Nút thắt khi có 100k xe (đối chiếu với plan thật)
+
+Phần lớn thời gian sau V11 không còn nằm ở việc đọc dữ liệu (khoảng 0,4 giây đọc qua index) mà ở bước **gom nhóm**:
+
+| Node trong plan `rollup_wide` sau V11 | Số dòng | Thời gian | Ghi chú |
+|---|---|---|---|
+| Nested Loop → Bitmap scan của `presence` | 890.727 | khoảng 0,39 s | Mỗi xe × 3 tầng tổ tiên × 3 ngày. Dự đoán là khoảng 900k |
+| Sort + GroupAggregate của `presence` | 890.727 → 300.000 → 221 | **khoảng 1,65 s** | `Sort Method: external merge Disk: 42448kB`, tràn ra đĩa |
+| Sort + GroupAggregate của `current_day` | 296.910 → 221 | khoảng 0,28 s | Tràn ra đĩa 18,7 MB |
+| JIT | | 0,28 s | Postgres biên dịch query vì chi phí ước tính cao |
+
+- **Nút thắt là CTE `presence`.** Nó nhân mỗi xe lên theo số tổ tiên và số ngày (100k × 3 tầng × 3 ngày), rồi sort toàn bộ trên đĩa. Chi phí tăng tuyến tính theo số xe **nhân với độ sâu cây**. Cây 8 tầng (tối đa theo schema) sẽ cho khoảng 2,4 triệu dòng.
+- Tăng `work_mem` cho job sẽ bỏ được bước ghi ra đĩa, nhưng không bỏ được việc nhân dòng.
 - **Hướng sửa (cho job tuần 3, không làm trong tuần này):** gom theo path lá trước.
   - Các chỉ số đếm: `GROUP BY owning_tenant_path` chỉ còn khoảng 200 dòng, sau đó mới join với 221 scope để cộng dồn lên tổ tiên. Các số đếm cộng thẳng được vì mỗi xe chỉ nằm ở một path lá.
   - Added/removed **không** cộng thẳng từ lá lên được: xe chuyển giữa hai branch cùng org bị tính removed/added ở lá nhưng không đổi ở org. Cách đúng là join snapshot D với D-1 theo `vehicle_id`, lấy cặp `(path_D, path_D-1)` (NULL khi xe không có ở ngày đó), rồi `GROUP BY` cặp này. Số cặp khác nhau rất ít. Với mỗi scope `s`, xe tính là added khi `path_D <@ s` và `path_D-1` không `<@ s`.
+- Query này chỉ chạy một lần mỗi ngày trong job, rồi ghi kết quả vào `rpt.fleet_daily_rollup`. API đọc bảng rollup đó (dạng `trend_90d`, chưa tới 1 ms), không chạy lại query này mỗi request.
+
+## 7. Điều kiện đo
+
+- Postgres 15 (container `postgres:15-alpine` của compose), cấu hình mặc định, `work_mem` 4 MB.
+- `max_parallel_workers_per_gather = 0` và `max_parallel_maintenance_workers = 0`: container chỉ có `/dev/shm` 64 MB nên worker song song báo lỗi hết shared memory khi làm việc trên khoảng 3 triệu dòng. Chạy một tiến trình cũng giúp plan trước và sau so sánh được với nhau.
+- Mỗi query đo một lần sau `VACUUM ANALYZE`. Cột "trước" có thêm phần đọc đĩa lúc cache còn lạnh, nên chênh lệch thời gian chỉ mang tính tham khảo. **Số buffer** là chỉ số ổn định hơn để so sánh.
