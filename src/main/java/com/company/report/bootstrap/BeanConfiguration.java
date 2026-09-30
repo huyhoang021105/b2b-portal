@@ -1,6 +1,7 @@
 package com.company.report.bootstrap;
 
 import com.company.report.errorcase.adapter.out.InMemoryErrorCaseRepositoryAdapter;
+import com.company.report.errorcase.adapter.out.PostgresErrorCaseRepositoryAdapter;
 import com.company.report.errorcase.adapter.out.InMemoryRequestHourlyRollupRepositoryAdapter;
 import com.company.report.errorcase.adapter.out.PostgresRequestHourlyRollupRepositoryAdapter;
 import com.company.report.errorcase.application.port.ErrorCaseRepositoryPort;
@@ -30,8 +31,10 @@ public class BeanConfiguration {
 
     // --- Error Case Context (J2) ---
     @Bean
-    public ErrorCaseRepositoryPort errorCaseRepositoryPort() {
-        return new InMemoryErrorCaseRepositoryAdapter();
+    public ErrorCaseRepositoryPort errorCaseRepositoryPort(Optional<JdbcTemplate> jdbcTemplate) {
+        return jdbcTemplate
+                .<ErrorCaseRepositoryPort>map(PostgresErrorCaseRepositoryAdapter::new)
+                .orElseGet(InMemoryErrorCaseRepositoryAdapter::new);
     }
 
     @Bean
