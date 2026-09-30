@@ -57,12 +57,12 @@ flowchart TD
 
 | Hạng mục nghiệp vụ | Track J1 (Fleet & Org Snapshot) | Track J2 (Error Report & Telemetry) | Điểm chạm & Hợp đồng dùng chung |
 |---|---|---|---|
-| **1. Snapshot hằng ngày** | - `BuildVehicleDailySnapshot(D)`: đọc nguồn tại D, tính `unassigned_days`, `is_new`, `status_changed` so với D-1.<br>- `BuildOrgDailySnapshot`, `BuildUserDailySnapshot`. | - `BuildTelemetryDailySnapshot(D)`: phân loại 7 `data_status`, tính `silent_hours`, lưu snapshot `revision = 1`. | - Phân định ranh giới ngày snapshot (UTC).<br>- Không đọc lại bảng nguồn khi so sánh D-1. |
-| **2. Rollup phân cấp theo cây & Thời gian** | - `BuildFleetDailyRollup`: Rollup theo cây ltree `scope_path` cho mọi tổ tiên (`<@`), tính `added_1d`/`removed_1d`. | - `BuildRequestHourlyRollup`: tính p50/p95/p99 từ dữ liệu thô bằng `PERCENTILE_CONT`.<br>- `BuildTelemetryDailyRollup`: đọc `latestRevision`. | - Mẫu số = 0 trả `NULL`, không trả 0.<br>- Scope/giờ rỗng vẫn sinh dòng.<br>- **J2 đọc `total_vehicles` trực tiếp từ snapshot J1** làm mẫu số `reporting_rate`. |
+| **1. Snapshot hằng ngày** | - `BuildVehicleDailySnapshot(D)`: đọc nguồn tại D, tính `unassigned_days`, `is_new`, `status_changed` so với D-1.<br>- `BuildOrgDailySnapshot`, `BuildUserDailySnapshot`. | - `BuildTelemetryDailySnapshot(D)`: phân loại 7 `data_status`, tính `silent_hours`, lưu snapshot `revision = 1`. | - Phân định ranh giới ngày snapshot (Asia/Ho_Chi_Minh, UTC+07:00 theo Decision 006 §2).<br>- Không đọc lại bảng nguồn khi so sánh D-1. |
+| **2. Rollup phân cấp theo cây & Thời gian** | - `BuildFleetDailyRollup`: Rollup theo cây ltree `scope_path` cho mọi tổ tiên (`<@`), tính `added_1d`/`removed_1d`. | - `BuildRequestHourlyRollup`: tính p50/p95/p99 từ dữ liệu thô bằng `PERCENTILE_CONT`.<br>- `BuildTelemetryDailyRollup`: đọc `latestRevision`. | - Mẫu số = 0 trả `NULL`, không trả 0.<br>- Scope/giờ rỗng vẫn sinh dòng.<br>- **J2 đọc `vehicles_total` trực tiếp từ snapshot J1 (`rpt.vehicle_daily_snapshot`)** làm mẫu số `reporting_rate`. |
 | **3. Xử lý sự cố (Action List)** | *(Không phụ trách)* | - `DetectErrorCases`: gộp lỗi theo `fingerprint = SHA256(source, component, error_code, resource_type, resource_id)`.<br>- Quản lý trạng thái: `NEW`, `IN_PROGRESS`, `RESOLVED`, `REOPENED`. | - `correlation_id` và timestamp tuyệt đối không đưa vào fingerprint. |
 | **4. Triển khai FE Grafana (Mới)** | - Thiết kế **Dashboard 1: Fleet & Org Overview**: biến động đội xe, phân bố trạng thái xe, tỷ lệ gán tài xế theo tenant. | - Cấu hình service `grafana` trong `docker-compose.yml`, auto-provisioning Datasource.<br>- Thiết kế **Dashboard 2: Operations Error & Action List** và **Dashboard 3: Telemetry & Battery Health**. | - Dùng chung tài khoản read-only kết nối DB.<br>- Dashboards lưu dưới dạng JSON trong thư mục `grafana/dashboards/`. |
 | **5. Tối ưu CSDL & Partition** | - Bảng chiều `dim_tenant`, `dim_date`. Batch insert và Partition bảng snapshot xe. | - Partition `ops.request_log` & `rpt.request_hourly_rollup`. Đánh Partial Index và BRIN Index. | - Chuẩn bị 2 query có `EXPLAIN (ANALYZE, BUFFERS)` trước và sau khi đánh index. |
-| **6. Kiểm thử & Đối chiếu** | - Golden test 4 bảng `rpt.*` đội xe khớp 30 ngày. | - Golden test `request_hourly`, `error_case`, `telemetry_*` khớp 30 ngày. | - **Test đối chiếu J1–J2:** assert `fleet.total_vehicles == telemetry.total_vehicles` trên mọi scope. |
+| **6. Kiểm thử & Đối chiếu** | - Golden test 4 bảng `rpt.*` đội xe khớp 30 ngày. | - Golden test `request_hourly`, `error_case`, `telemetry_*` khớp 30 ngày. | - **Test đối chiếu J1–J2:** assert `fleet_daily_rollup.total_vehicles == telemetry_daily_rollup.vehicles_total` trên mọi scope. |
 
 ---
 
@@ -156,7 +156,7 @@ gantt
   - **Partitioning:** Áp dụng Range Partition theo tháng/ngày cho các bảng dữ liệu lớn (`ops.request_log`, `rpt.vehicle_daily_snapshot`).
   - **Indexing:** Thêm Partial Index trên `error_case`, BRIN Index trên các cột `occurred_at`, `bucket_hour`. Chạy `EXPLAIN (ANALYZE, BUFFERS)` ghi nhận kết quả.
   - **Viết Test đối chiếu chéo (Cross-Reconciliation Test):**
-    - Viết Integration Test kiểm tra tính nhất quán số liệu: `fleet_daily_rollup.total_vehicles == telemetry_daily_rollup.total_vehicles` trên mọi node cây tenant.
+    - Viết Integration Test kiểm tra tính nhất quán số liệu: `fleet_daily_rollup.total_vehicles == telemetry_daily_rollup.vehicles_total` trên mọi node cây tenant.
   - **Kiểm chứng Golden Dataset 30 ngày:** Chạy toàn bộ pipeline trên bộ dữ liệu giả lập 30 ngày, đảm bảo kết quả trùng khớp 100% với file `ground_truth.json`.
 * **Phần FE Visualization (Grafana):**
   - Hoàn thiện và export 3 Dashboards JSON vào `grafana/provisioning/dashboards/`:
