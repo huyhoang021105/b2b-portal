@@ -44,14 +44,30 @@ class FleetOverviewControllerTest {
     void returnsRollupRows() throws Exception {
         when(useCase.overview(DAY, ScopePath.parse("vn.xanh_ha_noi"))).thenReturn(List.of(
                 new FleetDailyRollup(DAY, ScopePath.parse("vn.xanh_ha_noi"),
-                        95, 80, 10, 5, 85, 10, 3, 1, 1, null, null)));
+                        95, 80, 10, 5, 85, 10, 3, 1, 1, null, null, 120, 100, 30)));
 
         mockMvc.perform(get("/reports/fleet-overview").param("date", "2026-09-08").param("scope_path", "vn.xanh_ha_noi"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].scope_path").value("vn.xanh_ha_noi"))
                 .andExpect(jsonPath("$[0].total_vehicles").value(95))
                 .andExpect(jsonPath("$[0].unassigned_over_7d").value(3))
-                .andExpect(jsonPath("$[0].added_7d").value(nullValue()));
+                .andExpect(jsonPath("$[0].added_7d").value(nullValue()))
+                .andExpect(jsonPath("$[0].total_drivers").value(120))
+                .andExpect(jsonPath("$[0].drivers_unassigned").value(30))
+                .andExpect(jsonPath("$[0].active_rate").value(0.8421));   // 80 / 95, 4 decimals
+    }
+
+    @Test
+    @DisplayName("a scope with 0 vehicles returns active_rate null, not 0 and not an error")
+    void activeRateIsNullWithoutVehicles() throws Exception {
+        when(useCase.overview(DAY, ScopePath.parse("vn.empty"))).thenReturn(List.of(
+                new FleetDailyRollup(DAY, ScopePath.parse("vn.empty"),
+                        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)));
+
+        mockMvc.perform(get("/reports/fleet-overview").param("date", "2026-09-08").param("scope_path", "vn.empty"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].total_vehicles").value(0))
+                .andExpect(jsonPath("$[0].active_rate").value(nullValue()));
     }
 
     @Test

@@ -10,7 +10,7 @@ import java.time.LocalDate;
  * <p>
  * The {@code added*}/{@code removed*} fields are {@code null} when the baseline day
  * (D-1 or D-7) has no successful snapshot: "unknown", which is not the same as 0.
- * Driver columns are left out on purpose (decision 005, Q1).
+ * Driver columns follow decision 008 D6 (drivers effective at the end of D).
  */
 public record FleetDailyRollup(
         LocalDate snapshotDate,
@@ -25,6 +25,9 @@ public record FleetDailyRollup(
         Integer added1d,
         Integer removed1d,
         Integer added7d,
-        Integer removed7d
+        Integer removed7d,
+        int totalDrivers,
+        int driversActive,
+        int driversUnassigned
 ) {
 }

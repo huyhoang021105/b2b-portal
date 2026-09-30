@@ -17,7 +17,7 @@
       "targets": [
         {
           "format": "table",
-          "rawSql": "SELECT total_vehicles AS value FROM rpt.fleet_daily_rollup ORDER BY snapshot_date DESC LIMIT 1;",
+          "rawSql": "SELECT total_vehicles AS value FROM rpt.fleet_daily_rollup WHERE scope_path = 'vn' ORDER BY snapshot_date DESC LIMIT 1;",
           "refId": "A"
         }
       ]
@@ -32,7 +32,7 @@
       "targets": [
         {
           "format": "table",
-          "rawSql": "SELECT operational_count, maintenance_count, retired_count FROM rpt.fleet_daily_rollup ORDER BY snapshot_date DESC LIMIT 1;",
+          "rawSql": "SELECT operational_count, maintenance_count, retired_count FROM rpt.fleet_daily_rollup WHERE scope_path = 'vn' ORDER BY snapshot_date DESC LIMIT 1;",
           "refId": "A"
         }
       ]
@@ -47,7 +47,7 @@
       "targets": [
         {
           "format": "table",
-          "rawSql": "SELECT unassigned_over_7d AS value FROM rpt.fleet_daily_rollup ORDER BY snapshot_date DESC LIMIT 1;",
+          "rawSql": "SELECT unassigned_over_7d AS value FROM rpt.fleet_daily_rollup WHERE scope_path = 'vn' ORDER BY snapshot_date DESC LIMIT 1;",
           "refId": "A"
         }
       ]

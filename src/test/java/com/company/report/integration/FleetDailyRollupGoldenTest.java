@@ -1,168 +1,223 @@
 package com.company.report.integration;
 
 import com.company.report.fleet.adapter.out.PostgresFleetDailyRollupQueryAdapter;
+import com.company.report.fleet.adapter.out.PostgresFleetDailyRollupWriterAdapter;
+import com.company.report.fleet.adapter.out.PostgresVehicleSnapshotRepositoryAdapter;
+import com.company.report.fleet.adapter.out.PostgresVehicleStateSourceAdapter;
+import com.company.report.fleet.application.usecase.BuildFleetDailyRollupService;
+import com.company.report.fleet.application.usecase.BuildVehicleDailySnapshotService;
 import com.company.report.fleet.domain.FleetDailyRollup;
+import com.company.report.identityreport.adapter.out.PostgresDimTenantRefreshAdapter;
+import com.company.report.identityreport.application.usecase.DimTenantRefreshService;
 import com.company.report.shared.ScopePath;
+import com.company.report.shared.adapter.out.PostgresJobRunHistoryAdapter;
+import com.company.report.shared.adapter.out.PostgresJobRunRecorder;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
-import java.io.BufferedReader;
 import java.io.File;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
-import java.sql.Types;
 import java.time.LocalDate;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Golden test: the native rollup query on a real Postgres (all Flyway migrations)
- * must reproduce client-generator/ground_truth_fleet.json cell by cell for one day.
+ * Golden test of the whole fleet pipeline (decision 008, Phase 4): mock events → vehicle snapshot job →
+ * fleet rollup job, 30 days in order, then every stored rollup row (30 days × 7 nodes, 16 columns) must
+ * equal client-generator/ground_truth_fleet.json plus the driver columns of ground_truth_identity.json.
  * <p>
- * The snapshot job is week 3 work, so rpt.vehicle_daily_snapshot is filled from the
- * generator's own snapshots (fleet/snapshots-seed42.csv) for D, D-1 and D-7.
- * Regenerate both files with: python3 client-generator/fleet_generator.py
- * --snapshots-out src/test/resources/fleet/snapshots-seed42.csv --snapshot-dates 2026-09-01,2026-09-07,2026-09-08
+ * The window is never modified after @BeforeAll; the other tests use days after it.
  */
 @Testcontainers
 class FleetDailyRollupGoldenTest {
 
-    private static final LocalDate DAY = LocalDate.of(2026, 9, 8);
+    private static final LocalDate FIRST_DAY = LocalDate.of(2026, 8, 24);
+    private static final int DAYS = 30;
+    private static final LocalDate LAST_DAY = FIRST_DAY.plusDays(DAYS - 1);
+    private static final String ROLLUP_COLUMNS = """
+            CAST(snapshot_date AS text) AS snapshot_date, CAST(scope_path AS text) AS scope_path,
+            total_vehicles, operational_count, maintenance_count, retired_count,
+            assigned_count, unassigned_count, unassigned_over_7d,
+            added_1d, removed_1d, added_7d, removed_7d,
+            total_drivers, drivers_active, drivers_unassigned
+            """;
 
     @Container
     static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:15-alpine")
             .withDatabaseName("b2b_portal").withUsername("b2b_portal").withPassword("postgres");
 
     private static JdbcTemplate jdbc;
-    private static PostgresFleetDailyRollupQueryAdapter adapter;
+    private static BuildVehicleDailySnapshotService snapshotJob;
+    private static BuildFleetDailyRollupService rollupJob;
+    private static DimTenantRefreshService dimTenantRefresh;
+    private static PostgresFleetDailyRollupQueryAdapter api;
 
     @BeforeAll
-    static void migrateAndSeed() throws Exception {
-        Flyway.configure()
-                .dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
-                .load().migrate();
-        jdbc = new JdbcTemplate(new DriverManagerDataSource(
-                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword()));
-        adapter = new PostgresFleetDailyRollupQueryAdapter(jdbc);
+    static void runPipelineOverWindow() throws Exception {
+        jdbc = MockFleetEvents.migrate(POSTGRES);
+        PostgresJobRunRecorder recorder = new PostgresJobRunRecorder(jdbc);
+        PostgresJobRunHistoryAdapter history = new PostgresJobRunHistoryAdapter(jdbc);
+        snapshotJob = new BuildVehicleDailySnapshotService(new PostgresVehicleStateSourceAdapter(jdbc),
+                new PostgresVehicleSnapshotRepositoryAdapter(jdbc), recorder, history);
+        rollupJob = new BuildFleetDailyRollupService(new PostgresFleetDailyRollupWriterAdapter(jdbc), recorder, history);
+        dimTenantRefresh = new DimTenantRefreshService(new PostgresDimTenantRefreshAdapter(jdbc), recorder);
+        api = new PostgresFleetDailyRollupQueryAdapter(jdbc);
 
-        // The fixed tenant tree of decision 007 section 5.
-        jdbc.update("INSERT INTO identity.biz_type (id, tier, display_name) VALUES "
-                + "('HQ', 'SYSTEM', 'HQ'), ('FLEET', 'BUSINESS', 'Fleet') ON CONFLICT DO NOTHING");
-        jdbc.update("INSERT INTO identity.organization (id, country_code, slug, display_name) VALUES "
-                + "(11, 'vn', 'xanh-ha-noi', 'DNVT Xanh Ha Noi'), (12, 'vn', 'gsm-sai-gon', 'DNVT GSM Sai Gon') ON CONFLICT DO NOTHING");
+        MockFleetEvents.loadEvents(jdbc);
+        for (int d = 0; d < DAYS; d++) {
+            snapshotJob.build(FIRST_DAY.plusDays(d));
+            rollupJob.build(FIRST_DAY.plusDays(d));
+        }
+    }
+
+    @Test
+    @DisplayName("30 days x 7 nodes: every stored rollup row equals the ground truth, all 16 columns")
+    void matchesGroundTruth() throws Exception {
+        Map<String, Map<String, Object>> expected = expectedRows();
+        Map<String, Map<String, Object>> actual = new TreeMap<>();
+        for (Map<String, Object> row : jdbc.queryForList("SELECT " + ROLLUP_COLUMNS
+                + " FROM rpt.fleet_daily_rollup WHERE snapshot_date BETWEEN ? AND ?", FIRST_DAY, LAST_DAY)) {
+            actual.put(row.get("snapshot_date") + " " + row.get("scope_path"), new TreeMap<>(row));
+        }
+
+        assertEquals(DAYS * 7, expected.size(), "ground truth has 210 rows");
+        assertEquals(expected.keySet(), actual.keySet(), "same (date, scope) rows");
+        for (String key : expected.keySet()) {
+            assertEquals(expected.get(key), actual.get(key), key);
+        }
+    }
+
+    @Test
+    @DisplayName("added/removed are NULL without a D-1 / D-7 snapshot, numbers once the baseline exists")
+    void missingBaselineGivesNull() {
+        Map<String, Object> firstDay = rollupRow(FIRST_DAY, "vn");
+        assertNull(firstDay.get("added_1d"));
+        assertNull(firstDay.get("removed_7d"));
+        assertNull(rollupRow(FIRST_DAY.plusDays(6), "vn").get("added_7d"), "D-7 is before the first day");
+        assertNotNull(rollupRow(FIRST_DAY.plusDays(7), "vn").get("added_7d"));
+        assertNotNull(rollupRow(FIRST_DAY.plusDays(1), "vn").get("added_1d"));
+    }
+
+    @Test
+    @DisplayName("API reads the stored rows: the requested node and its subtree, drivers included")
+    void apiReadsStoredRollup() {
+        LocalDate day = LocalDate.of(2026, 9, 8);
+
+        List<FleetDailyRollup> rows = api.findByDate(day, ScopePath.parse("vn.xanh_ha_noi"));
+
+        assertEquals(List.of("vn.xanh_ha_noi", "vn.xanh_ha_noi.cau_giay", "vn.xanh_ha_noi.long_bien"),
+                rows.stream().map(r -> r.scopePath().toString()).toList());
+        Map<String, Object> stored = rollupRow(day, "vn.xanh_ha_noi");
+        assertEquals(stored.get("total_vehicles"), rows.get(0).totalVehicles());
+        assertEquals(stored.get("drivers_unassigned"), rows.get(0).driversUnassigned());
+        assertTrue(api.findByDate(LocalDate.of(2030, 1, 1), ScopePath.of("vn")).isEmpty(), "day never built");
+    }
+
+    @Test
+    @DisplayName("re-running the rollup of a day gives the same rows")
+    void rerunIsIdempotent() {
+        LocalDate day = LocalDate.of(2026, 9, 10);
+        List<Map<String, Object>> before = rollupRows(day);
+
+        rollupJob.build(day);
+
+        assertEquals(before, rollupRows(day));
+    }
+
+    @Test
+    @DisplayName("rollup of a day whose vehicle snapshot never ran fails and writes nothing")
+    void rollupWithoutSnapshotFails() {
+        LocalDate day = LocalDate.of(2026, 10, 5);
+
+        IllegalStateException e = assertThrows(IllegalStateException.class, () -> rollupJob.build(day));
+
+        assertTrue(e.getMessage().startsWith("missing vehicle snapshot for 2026-10-05"));
+        assertEquals("FAILED", jdbc.queryForObject(
+                "SELECT status FROM ops.job_run_log WHERE job_name = 'fleet_daily_rollup' AND target_date = ?",
+                String.class, day));
+        assertTrue(rollupRows(day).isEmpty());
+    }
+
+    @Test
+    @DisplayName("day with no new event keeps every vehicle; a node with 0 vehicles still gets an all-zero row")
+    void quietDayAndEmptyNode() {
+        LocalDate day = LAST_DAY.plusDays(1);   // 2026-09-23: the mock stream has no event that day
         jdbc.update("""
                 INSERT INTO identity.tenant (id, country_code, tenant_path, parent_tenant_id, biz_type_id,
-                                             org_unit_type, display_name, organization_id) VALUES
-                (1, 'vn', 'vn',                       NULL, 'HQ',    NULL,     'Viet Nam',    NULL),
-                (2, 'vn', 'vn.xanh_ha_noi',           1,    'FLEET', 'REGION', 'Xanh Ha Noi', 11),
-                (3, 'vn', 'vn.xanh_ha_noi.cau_giay',  2,    'FLEET', 'BRANCH', 'Cau Giay',    11),
-                (4, 'vn', 'vn.xanh_ha_noi.long_bien', 2,    'FLEET', 'BRANCH', 'Long Bien',   11),
-                (5, 'vn', 'vn.gsm_sai_gon',           1,    'FLEET', 'REGION', 'GSM Sai Gon', 12),
-                (6, 'vn', 'vn.gsm_sai_gon.quan_1',    5,    'FLEET', 'BRANCH', 'Quan 1',      12),
-                (7, 'vn', 'vn.gsm_sai_gon.quan_7',    5,    'FLEET', 'BRANCH', 'Quan 7',      12)
-                ON CONFLICT DO NOTHING
+                                             org_unit_type, display_name, organization_id)
+                VALUES (8, 'vn', 'vn.xanh_ha_noi.ba_dinh', 2, 'FLEET', 'BRANCH', 'Ba Dinh', 11)
                 """);
-        jdbc.update("""
-                INSERT INTO rpt.dim_tenant (tenant_id, tenant_path, country_code, organization_id,
-                                            org_unit_type, display_name, parent_tenant_id)
-                SELECT id, tenant_path, country_code, organization_id, org_unit_type, display_name, parent_tenant_id
-                FROM identity.tenant
-                ON CONFLICT DO NOTHING
-                """);
-        loadSnapshots();
-    }
+        try {
+            dimTenantRefresh.refresh(day);
+            snapshotJob.build(day);
+            rollupJob.build(day);
 
-    private static void loadSnapshots() throws Exception {
-        List<Object[]> rows = new ArrayList<>();
-        try (var in = FleetDailyRollupGoldenTest.class.getResourceAsStream("/fleet/snapshots-seed42.csv");
-             var reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
-            reader.readLine(); // header
-            for (String line; (line = reader.readLine()) != null; ) {
-                String[] c = line.split(",", -1);
-                Long driverId = c[4].isEmpty() ? null : Long.valueOf(c[4]);
-                rows.add(new Object[]{LocalDate.parse(c[0]), Long.valueOf(c[1]), "RLLV" + c[1], c[3],
-                        driverId != null, driverId, Integer.valueOf(c[5]),
-                        Boolean.valueOf(c[6]), Boolean.valueOf(c[7]), c[2]});
+            String vehicles = "SELECT vehicle_id, status, driver_id, CAST(owning_tenant_path AS text) AS path "
+                    + "FROM rpt.vehicle_daily_snapshot WHERE snapshot_date = ? ORDER BY vehicle_id";
+            assertEquals(jdbc.queryForList(vehicles, LAST_DAY), jdbc.queryForList(vehicles, day),
+                    "no event: every vehicle keeps its state");
+
+            assertEquals(8, rollupRows(day).size(), "7 nodes + the new empty one");
+            for (String scope : List.of("vn", "vn.xanh_ha_noi", "vn.gsm_sai_gon.quan_7")) {
+                assertEquals(rollupRow(LAST_DAY, scope).get("total_vehicles"), rollupRow(day, scope).get("total_vehicles"));
+                assertEquals(0, rollupRow(day, scope).get("added_1d"));
+                assertEquals(0, rollupRow(day, scope).get("removed_1d"));
             }
-        }
-        jdbc.batchUpdate("""
-                INSERT INTO rpt.vehicle_daily_snapshot (snapshot_date, vehicle_id, country_code, owning_tenant_id,
-                    owning_tenant_path, vin, status, has_active_driver, driver_id, unassigned_days, is_new, status_changed)
-                SELECT ?, ?, t.country_code, t.id, t.tenant_path, ?, ?, ?, ?, ?, ?, ?
-                FROM identity.tenant t WHERE t.tenant_path = CAST(? AS ltree)
-                """, rows, new int[]{Types.DATE, Types.BIGINT, Types.VARCHAR, Types.VARCHAR, Types.BOOLEAN,
-                Types.BIGINT, Types.INTEGER, Types.BOOLEAN, Types.BOOLEAN, Types.VARCHAR});
-        for (LocalDate d : List.of(DAY.minusDays(7), DAY.minusDays(1), DAY)) {
-            jdbc.update("INSERT INTO ops.job_run_log (job_name, target_date, status) VALUES (?, ?, 'SUCCESS')",
-                    "fleet_vehicle_snapshot", d);
-        }
-    }
-
-    @Test
-    @DisplayName("rollup of 2026-09-08 matches ground_truth_fleet.json for every scope and column")
-    void matchesGroundTruth() throws Exception {
-        JsonNode truth = new ObjectMapper().readTree(new File("client-generator/ground_truth_fleet.json"));
-        List<Map<String, Object>> expected = new ArrayList<>();
-        for (JsonNode row : truth.get("fleet_daily_rollup")) {
-            if (row.get("snapshot_date").asText().equals(DAY.toString())) {
-                expected.add(new ObjectMapper().convertValue(row, new TypeReference<LinkedHashMap<String, Object>>() {}));
+            Map<String, Object> empty = rollupRow(day, "vn.xanh_ha_noi.ba_dinh");
+            for (String column : List.of("total_vehicles", "operational_count", "maintenance_count", "retired_count",
+                    "assigned_count", "unassigned_count", "unassigned_over_7d", "added_1d", "removed_1d",
+                    "total_drivers", "drivers_active", "drivers_unassigned")) {
+                assertEquals(0, empty.get(column), column);
             }
+        } finally {
+            // Keep the tree at 7 nodes for the other tests (the rerun test rebuilds a day).
+            jdbc.update("DELETE FROM rpt.dim_tenant WHERE tenant_id = 8");
+            jdbc.update("DELETE FROM identity.tenant WHERE id = 8");
         }
-        expected.sort((a, b) -> a.get("scope_path").toString().compareTo(b.get("scope_path").toString()));
-
-        List<Map<String, Object>> actual = adapter.computeForDate(DAY, ScopePath.of("vn")).stream()
-                .map(FleetDailyRollupGoldenTest::asTruthRow).toList();
-
-        assertEquals(7, actual.size(), "one row per tenant node");
-        assertEquals(expected, actual);
     }
 
-    @Test
-    @DisplayName("scope filter returns only the requested node and its descendants")
-    void scopeFilterKeepsSubtree() {
-        List<String> scopes = adapter.computeForDate(DAY, ScopePath.parse("vn.xanh_ha_noi")).stream()
-                .map(r -> r.scopePath().toString()).toList();
-        assertEquals(List.of("vn.xanh_ha_noi", "vn.xanh_ha_noi.cau_giay", "vn.xanh_ha_noi.long_bien"), scopes);
+    private static Map<String, Map<String, Object>> expectedRows() throws Exception {
+        Map<String, Map<String, Object>> rows = new TreeMap<>();
+        JsonNode fleet = MockFleetEvents.JSON.readTree(new File("client-generator/ground_truth_fleet.json"));
+        for (JsonNode row : fleet.get("fleet_daily_rollup")) {
+            rows.put(key(row), new TreeMap<>(MockFleetEvents.JSON.convertValue(row,
+                    new TypeReference<LinkedHashMap<String, Object>>() {})));
+        }
+        JsonNode identity = MockFleetEvents.JSON.readTree(new File("client-generator/ground_truth_identity.json"));
+        for (JsonNode row : identity.get("fleet_daily_rollup_drivers")) {
+            Map<String, Object> target = rows.get(key(row));
+            target.put("total_drivers", row.get("total_drivers").asInt());
+            target.put("drivers_active", row.get("drivers_active").asInt());
+            target.put("drivers_unassigned", row.get("drivers_unassigned").asInt());
+        }
+        return rows;
     }
 
-    @Test
-    @DisplayName("added/removed are NULL (unknown), not 0, when the baseline snapshot never ran")
-    void missingBaselineGivesNull() {
-        FleetDailyRollup first = adapter.computeForDate(DAY.minusDays(7), ScopePath.of("vn")).get(0);
-        assertNull(first.added1d());
-        assertNull(first.removed7d());
+    private static String key(JsonNode row) {
+        return row.get("snapshot_date").asText() + " " + row.get("scope_path").asText();
     }
 
-    private static Map<String, Object> asTruthRow(FleetDailyRollup r) {
-        Map<String, Object> m = new LinkedHashMap<>();
-        m.put("added_1d", r.added1d());
-        m.put("added_7d", r.added7d());
-        m.put("assigned_count", r.assignedCount());
-        m.put("maintenance_count", r.maintenanceCount());
-        m.put("operational_count", r.operationalCount());
-        m.put("removed_1d", r.removed1d());
-        m.put("removed_7d", r.removed7d());
-        m.put("retired_count", r.retiredCount());
-        m.put("scope_path", r.scopePath().toString());
-        m.put("snapshot_date", r.snapshotDate().toString());
-        m.put("total_vehicles", r.totalVehicles());
-        m.put("unassigned_count", r.unassignedCount());
-        m.put("unassigned_over_7d", r.unassignedOver7d());
-        return m;
+    private static Map<String, Object> rollupRow(LocalDate day, String scope) {
+        return jdbc.queryForMap("SELECT " + ROLLUP_COLUMNS
+                + " FROM rpt.fleet_daily_rollup WHERE snapshot_date = ? AND scope_path = CAST(? AS ltree)", day, scope);
+    }
+
+    private static List<Map<String, Object>> rollupRows(LocalDate day) {
+        return jdbc.queryForList("SELECT " + ROLLUP_COLUMNS
+                + " FROM rpt.fleet_daily_rollup WHERE snapshot_date = ? ORDER BY scope_path", day);
     }
 }

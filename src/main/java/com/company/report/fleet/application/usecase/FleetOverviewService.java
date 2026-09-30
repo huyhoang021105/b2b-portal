@@ -19,6 +19,6 @@ public class FleetOverviewService implements FleetOverviewUseCase {
 
     @Override
     public List<FleetDailyRollup> overview(LocalDate snapshotDate, ScopePath scope) {
-        return queryPort.computeForDate(Objects.requireNonNull(snapshotDate), Objects.requireNonNull(scope));
+        return queryPort.findByDate(Objects.requireNonNull(snapshotDate), Objects.requireNonNull(scope));
     }
 }
