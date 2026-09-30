@@ -5,7 +5,7 @@ RUN addgroup -g 10001 appgroup && \
     adduser -u 10001 -G appgroup -s /bin/sh -D appuser && \
     chown -R appuser:appgroup /app
 
-COPY --chown=appuser:appgroup client_generator.py .
+COPY --chown=appuser:appgroup client_generator.py fleet_generator.py ./
 RUN chmod +x client_generator.py
 
 USER appuser
