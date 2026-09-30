@@ -1,11 +1,52 @@
 {
   "benchmark": "B1",
-  "timestamp": "2026-09-23T11:00:23.006128+00:00",
-  "duration_seconds": 10.000560998916626,
-  "throughput_msg_per_sec": 496.37,
-  "p95_latency_ms": 2.53,
+  "timestamp": "2026-09-29T13:08:11.851504+00:00",
+  "run_id": "w2-scale3",
+  "clients": 3,
+  "event_mix": {
+    "telemetry.ping": 0.4,
+    "ops.error": 0.3,
+    "vehicle.state.changed": 0.3
+  },
+  "duration_seconds": 60.01,
+  "throughput_msg_per_sec": 653.99,
+  "p95_latency_ms": 6.3,
   "lost_count": 0,
   "duplicated_count": 0,
-  "total_requests": 4964,
+  "rejected_count": 0,
+  "total_requests": 39243,
+  "db_rows": 39243,
+  "per_client": [
+    {
+      "client_id": "49ffefd556fe",
+      "acked": 13091,
+      "db_rows": 13091,
+      "rejected": 0,
+      "lost": 0,
+      "duplicated": 0,
+      "throughput_msg_per_sec": 218.16,
+      "p95_latency_ms": 6.22
+    },
+    {
+      "client_id": "6ec2ff946d3c",
+      "acked": 13062,
+      "db_rows": 13062,
+      "rejected": 0,
+      "lost": 0,
+      "duplicated": 0,
+      "throughput_msg_per_sec": 217.68,
+      "p95_latency_ms": 6.29
+    },
+    {
+      "client_id": "c0afea681165",
+      "acked": 13090,
+      "db_rows": 13090,
+      "rejected": 0,
+      "lost": 0,
+      "duplicated": 0,
+      "throughput_msg_per_sec": 218.15,
+      "p95_latency_ms": 6.26
+    }
+  ],
   "status": "PASS"
 }

@@ -3,7 +3,7 @@
 client_generator.py — Generator & Benchmark Runner for Track J2
 Telemetry (7 data_status, revision 2) + Ops Error (6 sources, 02:00 AM spike)
 """
-import argparse, hashlib, json, os, random, time, urllib.error, urllib.request
+import argparse, hashlib, json, os, random, re, socket, time, urllib.error, urllib.request
 from datetime import datetime, timedelta, timezone
 from uuid import UUID, uuid5, NAMESPACE_DNS
 
@@ -20,6 +20,10 @@ ERROR_SOURCES = [
     ("AUDIT_LOG", "authz", ["policy_deny", "unauthorized_scope"], "USER"),
 ]
 TENANTS = ["vn.hanoi.caugiay", "vn.hanoi.badinh", "vn.hanoi.longbien", "vn.saigon.quan1", "vn.saigon.quan7"]
+# Bench-only vehicles, far above the fleet generator's 1001..1200 so they never mix with its ground truth
+BENCH_VEHICLE_ID_BASE = 9_000_000
+BENCH_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+LATENCY_BUCKET_MS = 0.1   # histogram resolution, lets bench/aggregate_b1.py merge p95 across clients
 
 
 def event_id(key: str) -> str:
@@ -101,27 +105,43 @@ def post_event(url: str, event: dict, timeout: float = 3.0) -> tuple[int, bool]:
     except Exception: return 0, False
 
 
-def run_benchmark(target_url: str, duration_sec: int = 60, seed: int = 42, result_file: str = "bench/result-w2.json"):
-    print(f"[*] Starting B1 Benchmark against {target_url} for {duration_sec}s (seed={seed})")
-    rng = random.Random(seed)
-    start_time, latencies, success, lost, dups, seq = time.time(), [], 0, 0, 0, 0
+def bench_event(rng: random.Random, eid: str, seq: int, marker: dict) -> dict:
+    """One bench message: 40% telemetry.ping, 30% ops.error, 30% vehicle.state.changed (J1)."""
+    now, tenant, pick = datetime.now(timezone.utc).isoformat(), rng.choice(TENANTS), rng.random()
+    if pick < 0.4:
+        return {"event_id": eid, "occurred_at": now, "event_type": "telemetry.ping", "tenant_path": tenant,
+                "payload": {"vehicle_id": f"0K8Z4M2Q7VH{rng.randint(1, 200):03d}", "odometer": 15000.0 + seq * 0.1, "soh": 95.0, "cell_temp_max": 35.0, "revision": 1, "data_status": "COMPLETE", **marker}}
+    if pick < 0.7:
+        src, comp, codes, rtype = rng.choice(ERROR_SOURCES)
+        return {"event_id": eid, "occurred_at": now, "event_type": "ops.error", "tenant_path": tenant,
+                "payload": {"source": src, "component": comp, "error_code": rng.choice(codes), "resource_type": rtype, "resource_id": "RES_001", "correlation_id": f"corr-{seq}", **marker}}
+    vid = BENCH_VEHICLE_ID_BASE + rng.randint(1, 200)
+    return {"event_id": eid, "occurred_at": now, "event_type": "vehicle.state.changed", "tenant_path": tenant,
+            "payload": {"vehicle_id": vid, "vin": f"RLLV{vid:013d}", "license_plate": None, "model_code": "VF_5", "organization_id": None,
+                        "status": rng.choice(["OPERATIONAL", "MAINTENANCE"]), "status_reason": None, "lock_state": "UNLOCKED",
+                        "sync_status": "LINKED", "driver_id": None, "deleted_at": None, **marker}}
+
+
+def run_benchmark(target_url: str, duration_sec: int = 60, seed: int = 42, result_file: str = "bench/result-w2.json",
+                  client_id: str = "local", run_id: str = "local"):
+    print(f"[*] Starting B1 Benchmark against {target_url} for {duration_sec}s (seed={seed}, run={run_id}, client={client_id})")
+    # Per-client stream: with --scale client=3 every replica must send different event_ids,
+    # otherwise the server correctly reports 2/3 of them as duplicates and the run looks broken.
+    rng = random.Random(f"{seed}-{client_id}")
+    marker = {"bench_run": run_id, "bench_client": client_id}   # lets aggregate_b1.py count this run's rows in the DB
+    start_time, latencies, hist, success, lost, dups, seq = time.time(), [], {}, 0, 0, 0, 0
     while time.time() - start_time < duration_sec:
         seq += 1
-        eid = event_id(f"bench-s{seed}-seq{seq}")
-        tenant = rng.choice(TENANTS)
-        if rng.random() < 0.6:
-            event = {"event_id": eid, "occurred_at": datetime.now(timezone.utc).isoformat(), "event_type": "telemetry.ping", "tenant_path": tenant,
-                     "payload": {"vehicle_id": f"0K8Z4M2Q7VH{rng.randint(1, 200):03d}", "odometer": 15000.0 + seq * 0.1, "soh": 95.0, "cell_temp_max": 35.0, "revision": 1, "data_status": "COMPLETE"}}
-        else:
-            src, comp, codes, rtype = rng.choice(ERROR_SOURCES)
-            event = {"event_id": eid, "occurred_at": datetime.now(timezone.utc).isoformat(), "event_type": "ops.error", "tenant_path": tenant,
-                     "payload": {"source": src, "component": comp, "error_code": rng.choice(codes), "resource_type": rtype, "resource_id": "RES_001", "correlation_id": f"corr-{seq}"}}
+        event = bench_event(rng, event_id(f"bench-{run_id}-{client_id}-seq{seq}"), seq, marker)
         t0 = time.time()
         status, is_dup = post_event(target_url, event)
-        latencies.append((time.time() - t0) * 1000.0)
+        latency_ms = (time.time() - t0) * 1000.0
+        latencies.append(latency_ms)
+        bucket = int(latency_ms / LATENCY_BUCKET_MS)
+        hist[bucket] = hist.get(bucket, 0) + 1
         if status == 200:
             success += 1
-            if is_dup: dups += 1
+            if is_dup: dups += 1   # each id is sent once, so any duplicate flag here is a server bug
         else: lost += 1
 
     elapsed = time.time() - start_time
@@ -129,11 +149,16 @@ def run_benchmark(target_url: str, duration_sec: int = 60, seed: int = 42, resul
     p95 = round(latencies[int(len(latencies) * 0.95)], 2) if latencies else 0.0
     throughput = round(success / elapsed, 2)
     print(f"[*] Finished: {throughput} msg/s, p95={p95}ms, lost={lost}, dups={dups}")
+    result = {"benchmark": "B1", "timestamp": datetime.now(timezone.utc).isoformat(), "run_id": run_id, "client_id": client_id,
+              "duration_seconds": elapsed, "throughput_msg_per_sec": throughput, "p95_latency_ms": p95,
+              "lost_count": lost, "duplicated_count": dups, "acked_count": success, "total_requests": len(latencies),
+              "latency_hist": {str(k): v for k, v in sorted(hist.items())},
+              "status": "PASS" if lost == 0 and dups == 0 else "FAIL"}
+    # Single line on stdout so `docker compose logs client` carries every replica's result to the host
+    print("RESULT_JSON " + json.dumps(result, separators=(",", ":")), flush=True)
     os.makedirs(os.path.dirname(result_file), exist_ok=True)
     with open(result_file, "w") as f:
-        json.dump({"benchmark": "B1", "timestamp": datetime.now(timezone.utc).isoformat(), "duration_seconds": elapsed,
-                   "throughput_msg_per_sec": throughput, "p95_latency_ms": p95, "lost_count": lost, "duplicated_count": dups,
-                   "total_requests": len(latencies), "status": "PASS" if lost == 0 and dups == 0 else "FAIL"}, f, indent=2)
+        json.dump(result, f, indent=2)
 
 
 def main():
@@ -143,7 +168,13 @@ def main():
     p.add_argument("--url", default=os.getenv("INGEST_URL", "http://localhost:8080/api/v1/events"))
     p.add_argument("--duration", type=int, default=60)
     p.add_argument("--output", default="client-generator/ground_truth_telemetry.json")
+    p.add_argument("--run-id", default=os.getenv("BENCH_RUN_ID", "local"), help="shared by all clients of one bench run")
+    # Default = container hostname, which differs per replica under --scale client=N
+    p.add_argument("--client-id", default=os.getenv("CLIENT_ID") or socket.gethostname())
     args = p.parse_args()
+    for name, value in (("--run-id", args.run_id), ("--client-id", args.client_id)):
+        if not BENCH_ID_PATTERN.match(value):
+            p.error(f"{name} must match {BENCH_ID_PATTERN.pattern}, got {value!r}")
 
     if args.mode == "export":
         _, _, gt = generate_dataset(seed=args.seed, days=30, num_vehicles=200)
@@ -151,7 +182,7 @@ def main():
         with open(args.output, "w") as f: json.dump(gt, f, indent=2)
         print(f"[+] Ground truth exported to {args.output} (Telemetry={gt['telemetry_stats']['total']}, Errors={gt['error_stats']['total']}, Spike_02={gt['error_stats']['spike_02_count']})")
     elif args.mode == "bench":
-        run_benchmark(args.url, args.duration, args.seed)
+        run_benchmark(args.url, args.duration, args.seed, client_id=args.client_id, run_id=args.run_id)
     elif args.mode == "push":
         tel, err, _ = generate_dataset(args.seed, days=5, num_vehicles=50)
         # J1: full 30-day fleet stream, so the DB can be checked against ground_truth_fleet.json
