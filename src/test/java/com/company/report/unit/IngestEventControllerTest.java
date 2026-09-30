@@ -190,6 +190,28 @@ class IngestEventControllerTest {
     }
 
     @Test
+    @DisplayName("Uppercase tenant_path format (e.g. VN.XANH_HA_NOI) should return HTTP 422 per Decision 006")
+    void shouldReturn422WhenTenantPathHasUppercase() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        String uppercaseTenantPathBody = """
+                {
+                  "event_id": "%s",
+                  "occurred_at": "2026-09-23T10:00:00Z",
+                  "event_type": "telemetry.ping",
+                  "tenant_path": "VN.XANH_HA_NOI",
+                  "payload": {"vehicle_id": "VH01"}
+                }
+                """.formatted(eventId);
+
+        mockMvc.perform(post("/api/v1/events")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(uppercaseTenantPathBody))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.status").value(422))
+                .andExpect(jsonPath("$.errors[0]").value(containsString("tenant_path")));
+    }
+
+    @Test
     @DisplayName("Unsupported HTTP method (DELETE) should return HTTP 405 Method Not Allowed instead of 500")
     void shouldReturn405WhenMethodNotSupported() throws Exception {
         mockMvc.perform(delete("/api/v1/events"))

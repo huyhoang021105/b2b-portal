@@ -26,3 +26,7 @@ Thumbs.db
 
 # Corporate CA for docker build behind TLS-inspecting proxy (see Dockerfile)
 certs/*.crt
+
+# Python cache
+__pycache__/
+*.pyc

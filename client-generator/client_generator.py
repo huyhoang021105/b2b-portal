@@ -19,7 +19,28 @@ ERROR_SOURCES = [
     ("OUTBOX_EVENT", "event_relay", ["max_retries_exceeded", "broker_unavailable"], "EVENT"),
     ("AUDIT_LOG", "authz", ["policy_deny", "unauthorized_scope"], "USER"),
 ]
-TENANTS = ["vn.hanoi.caugiay", "vn.hanoi.badinh", "vn.hanoi.longbien", "vn.saigon.quan1", "vn.saigon.quan7"]
+VN_TZ = timezone(timedelta(hours=7))  # Asia/Ho_Chi_Minh report timezone (Decision 006 §2)
+START_DATE = datetime(2026, 8, 24, 0, 0, tzinfo=VN_TZ)  # Same 30-day window as fleet generator
+VEHICLE_ID_BASE = 1000  # Vehicle ids 1001..1200 (BIGINT, Decision 006 §5)
+
+# Fixed 7-node tenant tree shared with J1 (Decision 007 §5)
+TENANTS = [
+    "vn",
+    "vn.xanh_ha_noi",
+    "vn.xanh_ha_noi.cau_giay",
+    "vn.xanh_ha_noi.long_bien",
+    "vn.gsm_sai_gon",
+    "vn.gsm_sai_gon.quan_1",
+    "vn.gsm_sai_gon.quan_7",
+]
+BRANCHES = [
+    "vn.xanh_ha_noi.cau_giay",
+    "vn.xanh_ha_noi.long_bien",
+    "vn.gsm_sai_gon.quan_1",
+    "vn.gsm_sai_gon.quan_7",
+]
+REGIONS = ["vn.xanh_ha_noi", "vn.gsm_sai_gon"]
+
 # Bench-only vehicles, far above the fleet generator's 1001..1200 so they never mix with its ground truth
 BENCH_VEHICLE_ID_BASE = 9_000_000
 BENCH_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
@@ -36,19 +57,23 @@ def fingerprint(source: str, component: str, code: str, rtype: str, rid: str) ->
 
 def generate_dataset(seed: int = 42, days: int = 30, num_vehicles: int = 200):
     rng = random.Random(seed)
-    base = datetime(2026, 9, 23, 0, 0, tzinfo=timezone.utc) - timedelta(days=days)
+    base = START_DATE
     telemetry, errors, fps = [], [], {}
     gt = {
         "metadata": {"seed": seed, "days": days, "vehicles": num_vehicles, "base_date": base.isoformat()},
         "telemetry_stats": {"total": 0, "status_dist": {s: 0 for s in DATA_STATUSES}, "rev1": 0, "rev2": 0, "alerts": 0},
         "error_stats": {"total": 0, "sources": {s[0]: 0 for s in ERROR_SOURCES}, "spike_02_count": 0, "fingerprints_count": 0, "top_fingerprints": {}}
     }
+    # Stable branch assignment per vehicle so each vehicle has a consistent owning tenant
+    vehicle_tenant = {v: BRANCHES[(v - 1) % len(BRANCHES)] for v in range(1, num_vehicles + 1)}
+
     # 1. Telemetry ping
     weights = [0.80, 0.04, 0.04, 0.03, 0.02, 0.04, 0.03]
     for d in range(days):
         day_date = base + timedelta(days=d)
         for v in range(1, num_vehicles + 1):
-            vid = f"0K8Z4M2Q7VH{v:03d}"
+            vid = VEHICLE_ID_BASE + v
+            v_tenant = vehicle_tenant[v]
             st = rng.choices(DATA_STATUSES, weights=weights, k=1)[0]
             gt["telemetry_stats"]["status_dist"][st] += 1
             odo = round(10000.0 + d * 65.0 + v * 12.5 + rng.uniform(-5, 10), 2)
@@ -58,7 +83,7 @@ def generate_dataset(seed: int = 42, days: int = 30, num_vehicles: int = 200):
             occ = (day_date + timedelta(hours=rng.randint(6, 22), minutes=rng.randint(0, 59))).isoformat()
             telemetry.append({
                 "event_id": event_id(f"tel-d{d}-v{vid}-r1"), "occurred_at": occ, "event_type": "telemetry.ping",
-                "tenant_path": rng.choice(TENANTS),
+                "tenant_path": v_tenant,
                 "payload": {"vehicle_id": vid, "odometer": odo, "soh": soh, "cell_temp_max": temp, "revision": 1, "data_status": st}
             })
             gt["telemetry_stats"]["rev1"] += 1
@@ -66,7 +91,7 @@ def generate_dataset(seed: int = 42, days: int = 30, num_vehicles: int = 200):
                 late_occ = (day_date + timedelta(days=1, hours=rng.randint(1, 4))).isoformat()
                 telemetry.append({
                     "event_id": event_id(f"tel-d{d}-v{vid}-r2"), "occurred_at": late_occ, "event_type": "telemetry.ping",
-                    "tenant_path": rng.choice(TENANTS),
+                    "tenant_path": v_tenant,
                     "payload": {"vehicle_id": vid, "odometer": round(odo + 25.0, 2), "soh": soh, "cell_temp_max": temp, "revision": 2, "data_status": "COMPLETE"}
                 })
                 gt["telemetry_stats"]["rev2"] += 1
@@ -110,7 +135,7 @@ def bench_event(rng: random.Random, eid: str, seq: int, marker: dict) -> dict:
     now, tenant, pick = datetime.now(timezone.utc).isoformat(), rng.choice(TENANTS), rng.random()
     if pick < 0.4:
         return {"event_id": eid, "occurred_at": now, "event_type": "telemetry.ping", "tenant_path": tenant,
-                "payload": {"vehicle_id": f"0K8Z4M2Q7VH{rng.randint(1, 200):03d}", "odometer": 15000.0 + seq * 0.1, "soh": 95.0, "cell_temp_max": 35.0, "revision": 1, "data_status": "COMPLETE", **marker}}
+                "payload": {"vehicle_id": VEHICLE_ID_BASE + rng.randint(1, 200), "odometer": 15000.0 + seq * 0.1, "soh": 95.0, "cell_temp_max": 35.0, "revision": 1, "data_status": "COMPLETE", **marker}}
     if pick < 0.7:
         src, comp, codes, rtype = rng.choice(ERROR_SOURCES)
         return {"event_id": eid, "occurred_at": now, "event_type": "ops.error", "tenant_path": tenant,
