@@ -44,6 +44,11 @@ def is_under(path, scope):
     return path == scope or path.startswith(scope + ".")
 
 
+def branch_path_of(path):
+    """Nearest ancestor-or-self with org_unit_type BRANCH; None when the node is above any branch."""
+    return next((b for b in BRANCHES if is_under(path, b)), None)
+
+
 def day_start(d):
     return datetime.combine(START_DATE + timedelta(days=d), datetime.min.time(), VN_TZ)
 
@@ -183,6 +188,7 @@ def ground_truth(events, days):
                 unassigned_days = 0                               # first day of the streak
             snap[vid] = {
                 "vehicle_id": vid, "tenant_path": last["tenant_path"], "status": p["status"],
+                "organization_id": p["organization_id"],
                 "driver_id": p["driver_id"], "unassigned_days": unassigned_days,
                 "is_new": prev is not None and vid not in prev,
                 "status_changed": before is not None and before["status"] != p["status"],
@@ -247,17 +253,28 @@ def write_ground_truth(path, meta, summary, rollup):
 
 
 def write_snapshots(path, snapshots, only_dates=None):
+    """One CSV row per (day, vehicle): the answer for rpt.vehicle_daily_snapshot.
+
+    New columns are appended at the end so readers indexing the first 8 columns keep working.
+    Empty cell = NULL.
+    """
     keep = set(only_dates.split(",")) if only_dates else None
+
+    def cell(value):
+        return "" if value is None else str(value).lower() if isinstance(value, bool) else str(value)
+
     with open(path, "w") as f:
-        f.write("snapshot_date,vehicle_id,tenant_path,status,driver_id,unassigned_days,is_new,status_changed\n")
+        f.write("snapshot_date,vehicle_id,tenant_path,status,driver_id,unassigned_days,is_new,status_changed,"
+                "branch_path,has_active_driver,organization_id\n")
         for d, snap in enumerate(snapshots):
             day = (START_DATE + timedelta(days=d)).isoformat()
             if keep and day not in keep:
                 continue
             for r in sorted(snap.values(), key=lambda r: r["vehicle_id"]):
-                f.write(f"{day},{r['vehicle_id']},{r['tenant_path']},{r['status']},"
-                        f"{'' if r['driver_id'] is None else r['driver_id']},{r['unassigned_days']},"
-                        f"{str(r['is_new']).lower()},{str(r['status_changed']).lower()}\n")
+                f.write(",".join(cell(v) for v in (
+                    day, r["vehicle_id"], r["tenant_path"], r["status"], r["driver_id"], r["unassigned_days"],
+                    r["is_new"], r["status_changed"], branch_path_of(r["tenant_path"]),
+                    r["driver_id"] is not None, r["organization_id"])) + "\n")
 
 
 def build_parser():
@@ -278,6 +295,8 @@ def build_parser():
     p.add_argument("--dup-rate", type=float, default=0.02, help="re-sent events with the same event_id")
     p.add_argument("--bad-status-rate", type=float, default=0.0, help="events with an unknown status")
     p.add_argument("--output", default="client-generator/ground_truth_fleet.json")
+    p.add_argument("--snapshot-truth", default="client-generator/ground_truth_vehicle_snapshot.csv",
+                   help="all 30 days of vehicle snapshots (answer for rpt.vehicle_daily_snapshot)")
     p.add_argument("--events-out", help="optional: write the event stream as JSON lines")
     p.add_argument("--snapshots-out", help="optional: write vehicle snapshots as CSV (golden test fixture)")
     p.add_argument("--snapshot-dates", help="comma-separated YYYY-MM-DD to keep in --snapshots-out (default: all)")
@@ -294,12 +313,14 @@ def main():
     args = build_parser().parse_args()
     events = generate_events(args)
     snapshots, rollup = ground_truth(events, args.days)
-    meta = {k: v for k, v in vars(args).items() if k not in ("output", "events_out", "snapshots_out", "snapshot_dates")}
+    meta = {k: v for k, v in vars(args).items()
+            if k not in ("output", "snapshot_truth", "events_out", "snapshots_out", "snapshot_dates")}
     meta |= {"start_date": START_DATE.isoformat(),
              "end_date": (START_DATE + timedelta(days=args.days - 1)).isoformat(),
              "timezone": "+07:00", "tenants": [t[0] for t in TENANTS],
              "events_sent": len(events), "events_unique": len({e["event_id"] for e in events})}
     write_ground_truth(args.output, meta, scenario_summary(snapshots), rollup)
+    write_snapshots(args.snapshot_truth, snapshots)
     if args.events_out:
         with open(args.events_out, "w") as f:
             f.writelines(json.dumps(e, sort_keys=True) + "\n" for e in events)

@@ -15,7 +15,7 @@ Tuần 3 J1 phải viết các job biến dữ liệu mock (bản tin xe và b�
 | D1 | Snapshot xe đọc từ **`ops.ingest_event`**: lấy bản tin `vehicle.state.changed` cuối cùng có `occurred_at < (D+1) 00:00 +07:00`; trùng `occurred_at` thì `event_id` lớn hơn thắng | `biz.vehicle` không có lịch sử, không dựng lại được trạng thái ngày cũ (decision 006 mục 4, decision 007) |
 | D2 | Driver, user, membership, role và log đăng nhập mock do **generator sinh**, nạp vào DB bằng **migration seed** (`ON CONFLICT DO NOTHING`), cùng cách J2 làm với V13 | Dữ liệu là mock; một cách seed duy nhất cho cả hai track |
 | D3 | Partition `rpt.vehicle_daily_snapshot` theo tháng bằng **migration tạo lại bảng**, có guard "bảng còn rỗng" như V7/V9 | Postgres không chuyển được bảng thường sang bảng partition |
-| D4 | `last_login_at` và `logged_in_7d_count` lấy từ `identity.audit_log` với `action = 'LOGIN'` | Nguồn không có cột `last_login_at`; generator sinh log đăng nhập |
+| D4 | `last_login_at` và `logged_in_7d_count` lấy từ `ops.audit_log` với `action = 'LOGIN'` (`LOGIN_FAILED` không tính) | Nguồn không có cột `last_login_at`; generator sinh log đăng nhập |
 | D5 | Job được gọi từ test, cộng một **runner chạy một lần khi khởi động**, bật bằng property (mặc định tắt) để có dữ liệu demo cho Grafana | Lập lịch tự động và endpoint thuộc tuần 4 |
 | D6 | `total_drivers` = driver có hiệu lực tại D trong scope; `drivers_active` = trong số đó có `status = 'ACTIVE'`; `drivers_unassigned` = trong số đó không gắn xe nào trong snapshot D | Contract chưa định nghĩa; đáp án của generator tính theo đúng định nghĩa này |
 | D7 | Số migration dùng **số trống kế tiếp** (V14 trở đi) và báo J2 trước khi merge | Tránh trùng số migration giữa hai track |
@@ -32,6 +32,39 @@ Tuần 3 J1 phải viết các job biến dữ liệu mock (bản tin xe và b�
   - Chỉ ghi dòng thật sự khác (`IS DISTINCT FROM`), nên chạy lại không làm đổi `updated_at`. `records_processed` = số dòng được thêm hoặc sửa.
   - Không xoá dòng dim khi tenant biến mất ở nguồn: tenant ở nguồn xoá mềm (`active = false`), và snapshot cũ vẫn tham chiếu `tenant_id`.
 - **`rpt.dim_date`** mở rộng ra 2020-01-01 → 2035-12-31 (V14). `iso_week` là tuần ISO 8601 (`EXTRACT(WEEK)`), nên 2021-01-01 thuộc tuần 53 và 2024-12-30 thuộc tuần 1; `year` vẫn là năm dương lịch.
+
+## Dữ liệu mock và đáp án (Phase 2)
+
+Sinh bởi `client-generator/fleet_generator.py` và `client-generator/identity_generator.py`, cùng `--seed 42`. Chạy lại cùng seed ra đúng từng byte.
+
+| File | Nội dung |
+|---|---|
+| `ground_truth_vehicle_snapshot.csv` | Đáp án `rpt.vehicle_daily_snapshot` đủ 30 ngày. Thêm `branch_path`, `has_active_driver`, `organization_id` ở cuối dòng |
+| `seed_reference.sql` = migration **V15** | 400 driver (id 5001..5400), 90 user, membership, role, log đăng nhập, org 13; sửa `created_at`/`tax_code`/`industry`/`is_b2b` của org 11/12 |
+| `ground_truth_identity.json` | `fleet_daily_rollup_drivers` (3 cột driver × 210 dòng), `org_daily_snapshot`, `user_daily_snapshot`, và `scenarios` |
+
+Nguồn không có lịch sử cho phần lớn cột (tên, email, `active`, `status`), nên **cột tĩnh lấy giá trị hiện tại cho mọi ngày** (SCD loại 1, cùng giới hạn với decision 005 Q1). Chỉ các cột thời gian mới làm số liệu đổi theo ngày. Mọi mốc "tại D" là cuối ngày D: `end(D) = (D+1) 00:00 +07:00`.
+
+**Driver (D6):**
+- Có hiệu lực tại D: `effective_from < end(D)` và (`effective_until` NULL hoặc `>= end(D)`).
+- Thuộc scope khi `COALESCE(branch_path, owning_tenant_path) <@ scope`. `owning_tenant_path` là node gốc DNVT (REGION); `branch_path` là chi nhánh, có thể NULL.
+- `drivers_unassigned`: không phải `driver_id` của xe nào trong snapshot D (xét mọi xe, không chỉ xe cùng scope).
+
+**User (`user_daily_snapshot`), mỗi user có `created_at < end(D)`:**
+- Membership chính tại D: `is_primary` và `active_from < end(D)` và (`active_until` NULL hoặc `>= end(D)`). Không xét `status`. Nếu có nhiều dòng thì lấy `active_from` lớn nhất, rồi `id` lớn nhất.
+- `tenant_path`, `organization_id` lấy theo tenant của membership đó. Không có membership thì cả hai là NULL. `membership_status` lấy nguyên `status` hiện tại (có thể là `EXPIRED` cho những ngày trước khi đổi tenant).
+- `email_domain = lower(split_part(email, '@', 2))`. Email NULL hoặc không có `@` thì NULL.
+- `role_codes`: role có `effective_from < end(D)`, (`effective_until` NULL hoặc `>= end(D)`), (`revoked_at` NULL hoặc `>= end(D)`). Loại trùng, sắp xếp `COLLATE "C"`. Không có role thì mảng rỗng.
+- `scope_mode`: mức rộng nhất trong các role hiệu lực (`GLOBAL` > `SELF_AND_CHILDREN` > `SELF_ONLY`), NULL khi không có role.
+- `first_login_at`: giá trị nguồn nếu `< end(D)`, ngược lại NULL. `last_login_at`: `max(created_at)` của `LOGIN` `< end(D)`. `days_since_login = D − ngày(+07) của last_login_at`.
+
+**Organization (`org_daily_snapshot`), mỗi org có `created_at < end(D)`:**
+- `root_tenant_path`: node của org có cha không thuộc org; NULL nếu org chưa có tenant. `tenant_count`, `branch_count`: đếm tenant của org (tĩnh).
+- `vehicle_count`: số xe trong snapshot D có path `<@ root_tenant_path`, 0 khi root NULL. Bằng `total_vehicles` của rollup tại root.
+- `driver_count`: driver hiệu lực tại D có `organization_id` = org.
+- `user_count`, `active_user_count`, `never_logged_in_count`: đếm trên các dòng `user_daily_snapshot` ngày D có `organization_id` = org (theo `account_active`, `first_login_at IS NULL`).
+- `logged_in_7d_count`: trong số đó, user có `LOGIN` trong `[start(D−6), end(D))`. Có dữ liệu nên **không còn NULL** như decision 005 Q3.
+- `is_b2b` = `organization.is_b2b`; `org_active` = `organization.active`; `is_new` như snapshot xe (ngày đầu = `false`).
 
 ## Hệ quả
 
