@@ -10,4 +10,5 @@ public interface TelemetryRepositoryPort {
     List<TelemetryDailyRollup> findByDate(LocalDate date);
     Optional<TelemetryDailyRollup> findByDateAndScopePath(LocalDate date, String scopePath);
     void save(TelemetryDailyRollup rollup);
+    int executeRollup(LocalDate snapshotDate, java.util.UUID jobRunId);
 }

@@ -7,7 +7,12 @@ import argparse, hashlib, json, os, random, re, socket, time, urllib.error, urll
 from datetime import datetime, timedelta, timezone
 from uuid import UUID, uuid5, NAMESPACE_DNS
 
-from fleet_generator import build_parser as fleet_parser, generate_events as fleet_events
+from fleet_generator import (
+    build_parser as fleet_parser,
+    generate_events as fleet_events,
+    ground_truth as fleet_ground_truth,
+    is_under as fleet_is_under,
+)
 
 NS_J2 = uuid5(NAMESPACE_DNS, "b2b-portal.j2.internal")
 DATA_STATUSES = ["COMPLETE", "MISSING_START", "MISSING_END", "NO_DATA", "INVALID_READING", "PARTIAL", "HOLDER_CHANGED"]
@@ -64,16 +69,21 @@ def generate_dataset(seed: int = 42, days: int = 30, num_vehicles: int = 200):
         "telemetry_stats": {"total": 0, "status_dist": {s: 0 for s in DATA_STATUSES}, "rev1": 0, "rev2": 0, "alerts": 0},
         "error_stats": {"total": 0, "sources": {s[0]: 0 for s in ERROR_SOURCES}, "spike_02_count": 0, "fingerprints_count": 0, "top_fingerprints": {}}
     }
-    # Stable branch assignment per vehicle so each vehicle has a consistent owning tenant
-    vehicle_tenant = {v: BRANCHES[(v - 1) % len(BRANCHES)] for v in range(1, num_vehicles + 1)}
+    # Load fleet snapshots to ensure 100% contract alignment on active vehicles and tenant paths
+    f_args = fleet_parser().parse_args(["--seed", str(seed), "--days", str(days), "--vehicles", str(num_vehicles)])
+    f_events = fleet_events(f_args)
+    fleet_snaps, _ = fleet_ground_truth(f_events, days)
 
     # 1. Telemetry ping
     weights = [0.80, 0.04, 0.04, 0.03, 0.02, 0.04, 0.03]
+    day_vehicle_metrics = {}
     for d in range(days):
         day_date = base + timedelta(days=d)
-        for v in range(1, num_vehicles + 1):
-            vid = VEHICLE_ID_BASE + v
-            v_tenant = vehicle_tenant[v]
+        day_snap = fleet_snaps[d]
+        day_vehicle_metrics[d] = {}
+        for vid in sorted(day_snap.keys()):
+            v_tenant = day_snap[vid]["tenant_path"]
+            v = vid - VEHICLE_ID_BASE
             st = rng.choices(DATA_STATUSES, weights=weights, k=1)[0]
             gt["telemetry_stats"]["status_dist"][st] += 1
             odo = round(10000.0 + d * 65.0 + v * 12.5 + rng.uniform(-5, 10), 2)
@@ -87,15 +97,46 @@ def generate_dataset(seed: int = 42, days: int = 30, num_vehicles: int = 200):
                 "payload": {"vehicle_id": vid, "odometer": odo, "soh": soh, "cell_temp_max": temp, "revision": 1, "data_status": st}
             })
             gt["telemetry_stats"]["rev1"] += 1
+            day_vehicle_metrics[d][vid] = {"tenant_path": v_tenant, "soh": soh, "temp": temp, "odo": odo}
             if d < days - 1 and rng.random() < 0.05:  # Late telemetry revision 2
                 late_occ = (day_date + timedelta(days=1, hours=rng.randint(1, 4))).isoformat()
+                odo_r2 = round(odo + 25.0, 2)
                 telemetry.append({
                     "event_id": event_id(f"tel-d{d}-v{vid}-r2"), "occurred_at": late_occ, "event_type": "telemetry.ping",
                     "tenant_path": v_tenant,
-                    "payload": {"vehicle_id": vid, "odometer": round(odo + 25.0, 2), "soh": soh, "cell_temp_max": temp, "revision": 2, "data_status": "COMPLETE"}
+                    "payload": {"vehicle_id": vid, "odometer": odo_r2, "soh": soh, "cell_temp_max": temp, "revision": 2, "data_status": "COMPLETE"}
                 })
                 gt["telemetry_stats"]["rev2"] += 1
+                day_vehicle_metrics[d][vid]["odo"] = odo_r2
     gt["telemetry_stats"]["total"] = len(telemetry)
+
+    # Telemetry daily rollup ground truth (aligned with fleet rollup)
+    telemetry_rollup = []
+    for d in range(days):
+        day_str = (base + timedelta(days=d)).date().isoformat()
+        day_snap = fleet_snaps[d]
+        for scope in TENANTS:
+            in_scope_vids = [vid for vid, r in day_snap.items() if fleet_is_under(r["tenant_path"], scope)]
+            v_total = len(in_scope_vids)
+            v_reporting = v_total
+            v_silent = 0
+            rep_rate = round(v_reporting / v_total, 4) if v_total > 0 else None
+            metrics = [day_vehicle_metrics[d][vid] for vid in in_scope_vids]
+            soh_alerts = sum(1 for m in metrics if m["soh"] < 80.0)
+            temp_alerts = sum(1 for m in metrics if m["temp"] > 55.0)
+            avg_soh = round(sum(m["soh"] for m in metrics) / v_total, 2) if v_total > 0 else None
+            telemetry_rollup.append({
+                "snapshot_date": day_str,
+                "scope_path": scope,
+                "vehicles_total": v_total,
+                "vehicles_reporting": v_reporting,
+                "vehicles_silent": v_silent,
+                "reporting_rate": rep_rate,
+                "avg_soh_pct": avg_soh,
+                "vehicles_soh_below_80": soh_alerts,
+                "vehicles_temp_alert": temp_alerts
+            })
+    gt["telemetry_daily_rollup"] = telemetry_rollup
 
     # 2. Ops errors (50k req/day with 02:00 spike)
     for d in range(days):
