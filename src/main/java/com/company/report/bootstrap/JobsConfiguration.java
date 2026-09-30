@@ -7,7 +7,9 @@ import com.company.report.fleet.application.usecase.BuildFleetDailyRollupService
 import com.company.report.fleet.application.usecase.BuildVehicleDailySnapshotService;
 import com.company.report.identityreport.adapter.out.PostgresDimTenantRefreshAdapter;
 import com.company.report.identityreport.adapter.out.PostgresOrgDailySnapshotWriterAdapter;
+import com.company.report.identityreport.adapter.out.PostgresUserDailySnapshotWriterAdapter;
 import com.company.report.identityreport.application.usecase.BuildOrgDailySnapshotService;
+import com.company.report.identityreport.application.usecase.BuildUserDailySnapshotService;
 import com.company.report.identityreport.application.usecase.DimTenantRefreshService;
 import com.company.report.shared.adapter.out.PostgresJobRunHistoryAdapter;
 import com.company.report.shared.application.port.JobRunHistory;
@@ -60,13 +62,19 @@ public class JobsConfiguration {
     }
 
     @Bean
+    public BuildUserDailySnapshotService buildUserDailySnapshotService(JdbcTemplate jdbc, JobRunRecorder recorder) {
+        return new BuildUserDailySnapshotService(new PostgresUserDailySnapshotWriterAdapter(jdbc), recorder);
+    }
+
+    @Bean
     public DailyJobsRunner dailyJobsRunner(@Value("${jobs.run.from}") String from,
                                            @Value("${jobs.run.to:${jobs.run.from}}") String to,
                                            DimTenantRefreshService dimTenantRefresh,
                                            BuildVehicleDailySnapshotService vehicleSnapshot,
                                            BuildFleetDailyRollupService fleetRollup,
-                                           BuildOrgDailySnapshotService orgSnapshot) {
+                                           BuildOrgDailySnapshotService orgSnapshot,
+                                           BuildUserDailySnapshotService userSnapshot) {
         return new DailyJobsRunner(LocalDate.parse(from), LocalDate.parse(to),
-                dimTenantRefresh, vehicleSnapshot, fleetRollup, orgSnapshot);
+                dimTenantRefresh, vehicleSnapshot, fleetRollup, orgSnapshot, userSnapshot);
     }
 }
