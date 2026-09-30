@@ -70,4 +70,11 @@ services:
 volumes:
   postgres_data:
 
+networks:
+  default:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 169.254.100.0/24
+
 
