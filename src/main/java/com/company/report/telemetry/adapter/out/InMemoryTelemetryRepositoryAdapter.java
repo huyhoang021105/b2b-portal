@@ -41,4 +41,9 @@ public class InMemoryTelemetryRepositoryAdapter implements TelemetryRepositoryPo
         store.removeIf(r -> r.getId().equals(rollup.getId()));
         store.add(rollup);
     }
+
+    @Override
+    public int executeRollup(LocalDate snapshotDate, java.util.UUID jobRunId) {
+        return (int) store.stream().filter(r -> r.getRollupDate().equals(snapshotDate)).count();
+    }
 }

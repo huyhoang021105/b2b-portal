@@ -16,7 +16,15 @@ import com.company.report.ingest.adapter.out.PostgresIngestEventRepositoryAdapte
 import com.company.report.ingest.application.port.IngestEventRepositoryPort;
 import com.company.report.ingest.application.usecase.IngestEventService;
 import com.company.report.telemetry.adapter.out.InMemoryTelemetryRepositoryAdapter;
+import com.company.report.telemetry.adapter.out.InMemoryTelemetrySnapshotRepositoryAdapter;
+import com.company.report.telemetry.adapter.out.PostgresTelemetryRollupRepositoryAdapter;
+import com.company.report.telemetry.adapter.out.PostgresTelemetrySnapshotRepositoryAdapter;
+import com.company.report.telemetry.application.port.BuildTelemetryDailyRollupUseCase;
+import com.company.report.telemetry.application.port.BuildTelemetryDailySnapshotUseCase;
 import com.company.report.telemetry.application.port.TelemetryRepositoryPort;
+import com.company.report.telemetry.application.port.TelemetrySnapshotRepositoryPort;
+import com.company.report.telemetry.application.usecase.BuildTelemetryDailyRollupService;
+import com.company.report.telemetry.application.usecase.BuildTelemetryDailySnapshotService;
 import com.company.report.telemetry.application.usecase.TelemetryService;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -48,8 +56,27 @@ public class BeanConfiguration {
 
     // --- Telemetry Context (J2) ---
     @Bean
-    public TelemetryRepositoryPort telemetryRepositoryPort() {
-        return new InMemoryTelemetryRepositoryAdapter();
+    public TelemetrySnapshotRepositoryPort telemetrySnapshotRepositoryPort(Optional<JdbcTemplate> jdbcTemplate) {
+        return jdbcTemplate
+                .<TelemetrySnapshotRepositoryPort>map(PostgresTelemetrySnapshotRepositoryAdapter::new)
+                .orElseGet(InMemoryTelemetrySnapshotRepositoryAdapter::new);
+    }
+
+    @Bean
+    public BuildTelemetryDailySnapshotService buildTelemetryDailySnapshotService(TelemetrySnapshotRepositoryPort snapshotPort) {
+        return new BuildTelemetryDailySnapshotService(snapshotPort);
+    }
+
+    @Bean
+    public TelemetryRepositoryPort telemetryRepositoryPort(Optional<JdbcTemplate> jdbcTemplate) {
+        return jdbcTemplate
+                .<TelemetryRepositoryPort>map(PostgresTelemetryRollupRepositoryAdapter::new)
+                .orElseGet(InMemoryTelemetryRepositoryAdapter::new);
+    }
+
+    @Bean
+    public BuildTelemetryDailyRollupService buildTelemetryDailyRollupService(TelemetryRepositoryPort telemetryRepositoryPort) {
+        return new BuildTelemetryDailyRollupService(telemetryRepositoryPort);
     }
 
     @Bean
