@@ -64,7 +64,7 @@ class FleetDailyRollupGoldenTest {
         jdbc.update("INSERT INTO identity.biz_type (id, tier, display_name) VALUES "
                 + "('HQ', 'SYSTEM', 'HQ'), ('FLEET', 'BUSINESS', 'Fleet') ON CONFLICT DO NOTHING");
         jdbc.update("INSERT INTO identity.organization (id, country_code, slug, display_name) VALUES "
-                + "(11, 'vn', 'xanh-ha-noi', 'DNVT Xanh Ha Noi'), (12, 'vn', 'gsm-sai-gon', 'DNVT GSM Sai Gon')");
+                + "(11, 'vn', 'xanh-ha-noi', 'DNVT Xanh Ha Noi'), (12, 'vn', 'gsm-sai-gon', 'DNVT GSM Sai Gon') ON CONFLICT DO NOTHING");
         jdbc.update("""
                 INSERT INTO identity.tenant (id, country_code, tenant_path, parent_tenant_id, biz_type_id,
                                              org_unit_type, display_name, organization_id) VALUES
@@ -75,12 +75,14 @@ class FleetDailyRollupGoldenTest {
                 (5, 'vn', 'vn.gsm_sai_gon',           1,    'FLEET', 'REGION', 'GSM Sai Gon', 12),
                 (6, 'vn', 'vn.gsm_sai_gon.quan_1',    5,    'FLEET', 'BRANCH', 'Quan 1',      12),
                 (7, 'vn', 'vn.gsm_sai_gon.quan_7',    5,    'FLEET', 'BRANCH', 'Quan 7',      12)
+                ON CONFLICT DO NOTHING
                 """);
         jdbc.update("""
                 INSERT INTO rpt.dim_tenant (tenant_id, tenant_path, country_code, organization_id,
                                             org_unit_type, display_name, parent_tenant_id)
                 SELECT id, tenant_path, country_code, organization_id, org_unit_type, display_name, parent_tenant_id
                 FROM identity.tenant
+                ON CONFLICT DO NOTHING
                 """);
         loadSnapshots();
     }
