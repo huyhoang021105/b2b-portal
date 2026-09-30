@@ -27,8 +27,8 @@ public record IngestEventRequestDto(
         String eventType,
 
         @Pattern(
-                regexp = "^[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)*$",
-                message = "tenant_path must be a valid ltree dot-separated path (e.g. vn.xanh_ha_noi.cau_giay)"
+                regexp = "^[a-z0-9_]{1,64}(\\.[a-z0-9_]{1,64}){0,7}$",
+                message = "tenant_path must be lowercase dot-separated labels, e.g. vn.xanh_ha_noi"
         )
         @JsonProperty("tenant_path")
         String tenantPath,
