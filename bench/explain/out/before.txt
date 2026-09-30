@@ -1,0 +1,179 @@
+### rollup_wide    (scope vn: 221 nodes, whole fleet)
+                                                                                                    QUERY PLAN                                                                                                     
+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Merge Left Join  (cost=1200857.32..1243238.78 rows=200 width=152) (actual time=21569.148..21870.034 rows=221 loops=1)
+   Merge Cond: (s.scope_path = s_1.scope_path)
+   Buffers: shared hit=13340902 read=4729842 written=15361, temp read=12952 written=12985
+   CTE scopes
+     ->  Seq Scan on dim_tenant  (cost=0.00..6.76 rows=221 width=35) (actual time=317.462..317.748 rows=221 loops=1)
+           Filter: (tenant_path <@ 'vn'::ltree)
+           Buffers: shared hit=1 read=3
+   InitPlan 2 (returns $1)
+     ->  Seq Scan on job_run_log j  (cost=0.00..1.52 rows=1 width=0) (actual time=0.026..0.026 rows=1 loops=1)
+           Filter: (((job_name)::text = 'fleet_vehicle_snapshot'::text) AND ((status)::text = 'SUCCESS'::text) AND (target_date = '2026-09-21'::date))
+           Rows Removed by Filter: 1
+           Buffers: shared read=1
+   InitPlan 3 (returns $2)
+     ->  Seq Scan on job_run_log j_1  (cost=0.00..1.52 rows=1 width=0) (actual time=0.013..0.013 rows=1 loops=1)
+           Filter: (((job_name)::text = 'fleet_vehicle_snapshot'::text) AND ((status)::text = 'SUCCESS'::text) AND (target_date = '2026-09-21'::date))
+           Rows Removed by Filter: 1
+           Buffers: shared hit=1
+   InitPlan 4 (returns $3)
+     ->  Seq Scan on job_run_log j_2  (cost=0.00..1.52 rows=1 width=0) (actual time=0.005..0.005 rows=1 loops=1)
+           Filter: (((job_name)::text = 'fleet_vehicle_snapshot'::text) AND ((status)::text = 'SUCCESS'::text) AND (target_date = '2026-09-15'::date))
+           Rows Removed by Filter: 7
+           Buffers: shared hit=1
+   InitPlan 5 (returns $4)
+     ->  Seq Scan on job_run_log j_3  (cost=0.00..1.52 rows=1 width=0) (actual time=0.005..0.005 rows=1 loops=1)
+           Filter: (((job_name)::text = 'fleet_vehicle_snapshot'::text) AND ((status)::text = 'SUCCESS'::text) AND (target_date = '2026-09-15'::date))
+           Rows Removed by Filter: 7
+           Buffers: shared hit=1
+   ->  GroupAggregate  (cost=565955.80..572803.31 rows=200 width=88) (actual time=11577.623..11660.654 rows=221 loops=1)
+         Group Key: s.scope_path
+         Buffers: shared hit=6668543 read=2366838 written=15361, temp read=2344 written=2353
+         ->  Sort  (cost=565955.80..566482.38 rows=210631 width=56) (actual time=11538.602..11606.738 rows=296910 loops=1)
+               Sort Key: s.scope_path
+               Sort Method: external merge  Disk: 18752kB
+               Buffers: shared hit=6668543 read=2366838 written=15361, temp read=2344 written=2353
+               ->  Nested Loop Left Join  (cost=0.41..540131.93 rows=210631 width=56) (actual time=325.057..11390.558 rows=296910 loops=1)
+                     Buffers: shared hit=6668543 read=2366838 written=15361
+                     ->  CTE Scan on scopes s  (cost=0.00..4.42 rows=221 width=32) (actual time=317.467..317.968 rows=221 loops=1)
+                           Buffers: shared hit=1 read=3
+                     ->  Index Scan using idx_vehicle_daily_snapshot_tenant_path_gist on vehicle_daily_snapshot v  (cost=0.41..2434.49 rows=953 width=61) (actual time=1.138..49.964 rows=1343 loops=221)
+                           Index Cond: (owning_tenant_path <@ s.scope_path)
+                           Filter: (snapshot_date = '2026-09-22'::date)
+                           Rows Removed by Filter: 38961
+                           Buffers: shared hit=6668542 read=2366835 written=15361
+   ->  GroupAggregate  (cost=634888.66..670414.61 rows=200 width=64) (actual time=9991.462..10209.147 rows=221 loops=1)
+         Group Key: s_1.scope_path
+         Buffers: shared hit=6672356 read=2363003, temp read=10608 written=10632
+         ->  GroupAggregate  (cost=634888.66..655880.08 rows=645890 width=43) (actual time=9886.243..10170.767 rows=300000 loops=1)
+               Group Key: s_1.scope_path, v_1.vehicle_id
+               Buffers: shared hit=6672356 read=2363003, temp read=10608 written=10632
+               ->  Sort  (cost=634888.66..636503.38 rows=645890 width=44) (actual time=9886.209..10015.978 rows=890727 loops=1)
+                     Sort Key: s_1.scope_path, v_1.vehicle_id
+                     Sort Method: external merge  Disk: 42448kB
+                     Buffers: shared hit=6672356 read=2363003, temp read=10608 written=10632
+                     ->  Nested Loop  (cost=0.41..552687.77 rows=645890 width=44) (actual time=1.922..8220.313 rows=890727 loops=1)
+                           Buffers: shared hit=6672356 read=2363000
+                           ->  CTE Scan on scopes s_1  (cost=0.00..4.42 rows=221 width=32) (actual time=0.000..0.163 rows=221 loops=1)
+                           ->  Index Scan using idx_vehicle_daily_snapshot_tenant_path_gist on vehicle_daily_snapshot v_1  (cost=0.41..2471.60 rows=2923 width=49) (actual time=0.327..36.929 rows=4030 loops=221)
+                                 Index Cond: (owning_tenant_path <@ s_1.scope_path)
+                                 Filter: (snapshot_date = ANY ('{2026-09-22,2026-09-21,2026-09-15}'::date[]))
+                                 Rows Removed by Filter: 36274
+                                 Buffers: shared hit=6672356 read=2363000
+ Planning:
+   Buffers: shared hit=265 read=11 dirtied=2
+ Planning Time: 3.127 ms
+ JIT:
+   Functions: 48
+   Options: Inlining true, Optimization true, Expressions true, Deforming true
+   Timing: Generation 2.180 ms, Inlining 37.501 ms, Optimization 164.562 ms, Emission 115.486 ms, Total 319.730 ms
+ Execution Time: 21896.781 ms
+(69 rows)
+
+### rollup_branch  (scope vn.org_07.branch_03: 1 node)
+                                                                                            QUERY PLAN                                                                                             
+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Merge Left Join  (cost=42181.54..42569.53 rows=2 width=152) (actual time=21.650..21.654 rows=1 loops=1)
+   Merge Cond: (s.scope_path = s_1.scope_path)
+   Buffers: shared hit=803 read=1949
+   CTE scopes
+     ->  Seq Scan on dim_tenant  (cost=0.00..6.76 rows=2 width=35) (actual time=0.023..0.044 rows=1 loops=1)
+           Filter: (tenant_path <@ 'vn.org_07.branch_03'::ltree)
+           Rows Removed by Filter: 220
+           Buffers: shared read=4
+   InitPlan 2 (returns $1)
+     ->  Seq Scan on job_run_log j  (cost=0.00..1.52 rows=1 width=0) (actual time=0.005..0.005 rows=1 loops=1)
+           Filter: (((job_name)::text = 'fleet_vehicle_snapshot'::text) AND ((status)::text = 'SUCCESS'::text) AND (target_date = '2026-09-21'::date))
+           Rows Removed by Filter: 1
+           Buffers: shared hit=1
+   InitPlan 3 (returns $2)
+     ->  Seq Scan on job_run_log j_1  (cost=0.00..1.52 rows=1 width=0) (actual time=0.001..0.001 rows=1 loops=1)
+           Filter: (((job_name)::text = 'fleet_vehicle_snapshot'::text) AND ((status)::text = 'SUCCESS'::text) AND (target_date = '2026-09-21'::date))
+           Rows Removed by Filter: 1
+           Buffers: shared hit=1
+   InitPlan 4 (returns $3)
+     ->  Seq Scan on job_run_log j_2  (cost=0.00..1.52 rows=1 width=0) (actual time=0.004..0.004 rows=1 loops=1)
+           Filter: (((job_name)::text = 'fleet_vehicle_snapshot'::text) AND ((status)::text = 'SUCCESS'::text) AND (target_date = '2026-09-15'::date))
+           Rows Removed by Filter: 7
+           Buffers: shared hit=1
+   InitPlan 5 (returns $4)
+     ->  Seq Scan on job_run_log j_3  (cost=0.00..1.52 rows=1 width=0) (actual time=0.002..0.002 rows=1 loops=1)
+           Filter: (((job_name)::text = 'fleet_vehicle_snapshot'::text) AND ((status)::text = 'SUCCESS'::text) AND (target_date = '2026-09-15'::date))
+           Rows Removed by Filter: 7
+           Buffers: shared hit=1
+   ->  GroupAggregate  (cost=12841.49..12903.46 rows=2 width=88) (actual time=7.600..7.601 rows=1 loops=1)
+         Group Key: s.scope_path
+         Buffers: shared hit=1 read=799
+         ->  Sort  (cost=12841.49..12846.26 rows=1906 width=56) (actual time=7.465..7.479 rows=495 loops=1)
+               Sort Key: s.scope_path
+               Sort Method: quicksort  Memory: 79kB
+               Buffers: shared hit=1 read=799
+               ->  Nested Loop Left Join  (cost=2946.65..12737.65 rows=1906 width=56) (actual time=5.614..7.318 rows=495 loops=1)
+                     Buffers: shared hit=1 read=799
+                     ->  CTE Scan on scopes s  (cost=0.00..0.04 rows=2 width=32) (actual time=0.024..0.045 rows=1 loops=1)
+                           Buffers: shared read=4
+                     ->  Bitmap Heap Scan on vehicle_daily_snapshot v  (cost=2946.65..6359.28 rows=953 width=61) (actual time=5.582..7.210 rows=495 loops=1)
+                           Recheck Cond: ((snapshot_date = '2026-09-22'::date) AND (owning_tenant_path <@ s.scope_path))
+                           Heap Blocks: exact=495
+                           Buffers: shared hit=1 read=795
+                           ->  BitmapAnd  (cost=2946.65..2946.65 rows=953 width=0) (actual time=5.525..5.525 rows=0 loops=1)
+                                 Buffers: shared hit=1 read=300
+                                 ->  Bitmap Index Scan on idx_vehicle_daily_snapshot_status  (cost=0.00..1023.24 rows=95308 width=0) (actual time=2.084..2.084 rows=98970 loops=1)
+                                       Index Cond: (snapshot_date = '2026-09-22'::date)
+                                       Buffers: shared read=81
+                                 ->  Bitmap Index Scan on idx_vehicle_daily_snapshot_tenant_path_gist  (cost=0.00..1899.09 rows=29691 width=0) (actual time=3.217..3.217 rows=14846 loops=1)
+                                       Index Cond: (owning_tenant_path <@ s.scope_path)
+                                       Buffers: shared hit=1 read=219
+   ->  GroupAggregate  (cost=29327.18..29650.66 rows=200 width=64) (actual time=14.033..14.034 rows=1 loops=1)
+         Group Key: s_1.scope_path
+         Buffers: shared hit=798 read=1150
+         ->  GroupAggregate  (cost=29327.18..29517.14 rows=5845 width=43) (actual time=13.615..13.951 rows=500 loops=1)
+               Group Key: s_1.scope_path, v_1.vehicle_id
+               Buffers: shared hit=798 read=1150
+               ->  Sort  (cost=29327.18..29341.79 rows=5845 width=44) (actual time=13.609..13.650 rows=1485 loops=1)
+                     Sort Key: s_1.scope_path, v_1.vehicle_id
+                     Sort Method: quicksort  Memory: 188kB
+                     Buffers: shared hit=798 read=1150
+                     ->  Nested Loop  (cost=5070.36..28961.49 rows=5845 width=44) (actual time=8.547..11.797 rows=1485 loops=1)
+                           Buffers: shared hit=798 read=1150
+                           ->  CTE Scan on scopes s_1  (cost=0.00..0.04 rows=2 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                           ->  Bitmap Heap Scan on vehicle_daily_snapshot v_1  (cost=5070.36..14451.49 rows=2923 width=49) (actual time=8.544..11.680 rows=1485 loops=1)
+                                 Recheck Cond: ((owning_tenant_path <@ s_1.scope_path) AND (snapshot_date = ANY ('{2026-09-22,2026-09-21,2026-09-15}'::date[])))
+                                 Heap Blocks: exact=1485
+                                 Buffers: shared hit=798 read=1150
+                                 ->  BitmapAnd  (cost=5070.36..5070.36 rows=2923 width=0) (actual time=8.328..8.328 rows=0 loops=1)
+                                       Buffers: shared hit=303 read=160
+                                       ->  Bitmap Index Scan on idx_vehicle_daily_snapshot_tenant_path_gist  (cost=0.00..1899.09 rows=29691 width=0) (actual time=2.452..2.452 rows=14846 loops=1)
+                                             Index Cond: (owning_tenant_path <@ s_1.scope_path)
+                                             Buffers: shared hit=220
+                                       ->  Bitmap Index Scan on idx_vehicle_daily_snapshot_status  (cost=0.00..3097.22 rows=292258 width=0) (actual time=5.253..5.253 rows=296909 loops=1)
+                                             Index Cond: (snapshot_date = ANY ('{2026-09-22,2026-09-21,2026-09-15}'::date[]))
+                                             Buffers: shared hit=83 read=160
+ Planning Time: 0.514 ms
+ Execution Time: 21.946 ms
+(78 rows)
+
+### trend_90d      (scope vn.org_07, 90 days)
+                                                                     QUERY PLAN                                                                      
+-----------------------------------------------------------------------------------------------------------------------------------------------------
+ Sort  (cost=885.91..886.14 rows=90 width=16) (actual time=1.181..1.184 rows=90 loops=1)
+   Sort Key: snapshot_date
+   Sort Method: quicksort  Memory: 29kB
+   Buffers: shared hit=3 read=371
+   ->  Bitmap Heap Scan on fleet_daily_rollup  (cost=23.03..882.99 rows=90 width=16) (actual time=0.099..1.154 rows=90 loops=1)
+         Recheck Cond: (scope_path = 'vn.org_07'::ltree)
+         Filter: ((snapshot_date >= '2026-06-25'::date) AND (snapshot_date <= '2026-09-22'::date))
+         Rows Removed by Filter: 275
+         Heap Blocks: exact=365
+         Buffers: shared read=371
+         ->  Bitmap Index Scan on idx_fleet_daily_rollup_scope_gist  (cost=0.00..23.01 rows=364 width=0) (actual time=0.064..0.064 rows=365 loops=1)
+               Index Cond: (scope_path = 'vn.org_07'::ltree)
+               Buffers: shared read=6
+ Planning:
+   Buffers: shared hit=46 read=36
+ Planning Time: 0.735 ms
+ Execution Time: 1.225 ms
+(17 rows)
+

@@ -20,9 +20,10 @@ public class PostgresFleetDailyRollupQueryAdapter implements FleetDailyRollupQue
     static final String SNAPSHOT_JOB = "fleet_vehicle_snapshot";
 
     private static final String SQL = """
-            WITH params AS (
-                SELECT CAST(:snapshotDate AS date) AS d
-            ),
+            -- The date is written as CAST(:snapshotDate AS date) everywhere, not read from a
+            -- params CTE: a CTE value is unknown at plan time, so "snapshot_date = p.d" became a
+            -- join filter and the (date, path) index could not be used (docs/explain-w2-j1.md).
+            WITH
             -- Every tenant node under the requested scope gets a row, even with 0 vehicles.
             scopes AS (
                 SELECT tenant_path AS scope_path
@@ -40,9 +41,8 @@ public class PostgresFleetDailyRollupQueryAdapter implements FleetDailyRollupQue
                        count(*) FILTER (WHERE NOT v.has_active_driver
                                           AND v.unassigned_days > 7)                     AS unassigned_over_7d
                 FROM scopes s
-                CROSS JOIN params p
                 LEFT JOIN rpt.vehicle_daily_snapshot v
-                       ON v.snapshot_date = p.d
+                       ON v.snapshot_date = CAST(:snapshotDate AS date)
                       AND v.owning_tenant_path <@ s.scope_path
                 GROUP BY s.scope_path
             ),
@@ -51,13 +51,14 @@ public class PostgresFleetDailyRollupQueryAdapter implements FleetDailyRollupQue
             presence AS (
                 SELECT s.scope_path,
                        v.vehicle_id,
-                       bool_or(v.snapshot_date = p.d)     AS in_d,
-                       bool_or(v.snapshot_date = p.d - 1) AS in_d1,
-                       bool_or(v.snapshot_date = p.d - 7) AS in_d7
+                       bool_or(v.snapshot_date = CAST(:snapshotDate AS date))     AS in_d,
+                       bool_or(v.snapshot_date = CAST(:snapshotDate AS date) - 1) AS in_d1,
+                       bool_or(v.snapshot_date = CAST(:snapshotDate AS date) - 7) AS in_d7
                 FROM scopes s
-                CROSS JOIN params p
                 JOIN rpt.vehicle_daily_snapshot v
-                  ON v.snapshot_date IN (p.d, p.d - 1, p.d - 7)
+                  ON v.snapshot_date IN (CAST(:snapshotDate AS date),
+                                         CAST(:snapshotDate AS date) - 1,
+                                         CAST(:snapshotDate AS date) - 7)
                  AND v.owning_tenant_path <@ s.scope_path
                 GROUP BY s.scope_path, v.vehicle_id
             ),
@@ -74,11 +75,10 @@ public class PostgresFleetDailyRollupQueryAdapter implements FleetDailyRollupQue
             baseline AS (
                 SELECT EXISTS (SELECT 1 FROM ops.job_run_log j
                                WHERE j.job_name = :snapshotJob AND j.status = 'SUCCESS'
-                                 AND j.target_date = p.d - 1) AS has_d1,
+                                 AND j.target_date = CAST(:snapshotDate AS date) - 1) AS has_d1,
                        EXISTS (SELECT 1 FROM ops.job_run_log j
                                WHERE j.job_name = :snapshotJob AND j.status = 'SUCCESS'
-                                 AND j.target_date = p.d - 7) AS has_d7
-                FROM params p
+                                 AND j.target_date = CAST(:snapshotDate AS date) - 7) AS has_d7
             )
             SELECT c.scope_path::text AS scope_path,
                    c.total_vehicles, c.operational_count, c.maintenance_count, c.retired_count,
