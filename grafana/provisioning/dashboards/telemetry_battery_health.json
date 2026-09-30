@@ -2,52 +2,131 @@
   "annotations": { "list": [] },
   "editable": true,
   "fiscalYearStartMonth": 0,
-  "graphTooltip": 0,
+  "graphTooltip": 1,
   "id": null,
   "links": [],
   "liveNow": false,
   "panels": [
     {
       "datasource": { "type": "postgres", "uid": "PostgreSQL-B2B" },
-      "fieldConfig": { "defaults": { "color": { "mode": "thresholds" }, "max": 1, "min": 0, "thresholds": { "mode": "absolute", "steps": [{ "color": "red", "value": null }, { "color": "yellow", "value": 0.8 }, { "color": "green", "value": 0.95 }] }, "unit": "percentunit" }, "overrides": [] },
-      "gridPos": { "h": 7, "w": 8, "x": 0, "y": 0 },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "max": 1,
+          "min": 0,
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "red", "value": null }, { "color": "yellow", "value": 0.8 }, { "color": "green", "value": 0.95 }] },
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 5, "w": 8, "x": 0, "y": 0 },
       "id": 1,
-      "title": "Telemetry Reporting Rate",
+      "title": "Telemetry Reporting Rate (Latest)",
       "type": "gauge",
       "targets": [
         {
           "format": "table",
-          "rawSql": "SELECT reporting_rate AS value FROM rpt.telemetry_daily_rollup ORDER BY snapshot_date DESC LIMIT 1;",
+          "rawSql": "SELECT reporting_rate AS value FROM rpt.telemetry_daily_rollup WHERE scope_path = 'vn' ORDER BY snapshot_date DESC LIMIT 1;",
           "refId": "A"
         }
       ]
     },
     {
       "datasource": { "type": "postgres", "uid": "PostgreSQL-B2B" },
-      "fieldConfig": { "defaults": { "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [{ "color": "red", "value": null }, { "color": "yellow", "value": 80 }, { "color": "green", "value": 90 }] }, "unit": "percent" }, "overrides": [] },
-      "gridPos": { "h": 7, "w": 8, "x": 8, "y": 0 },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "red", "value": null }, { "color": "yellow", "value": 80 }, { "color": "green", "value": 90 }] },
+          "unit": "percent"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 5, "w": 8, "x": 8, "y": 0 },
       "id": 2,
       "title": "Average Fleet Battery SoH",
       "type": "stat",
       "targets": [
         {
           "format": "table",
-          "rawSql": "SELECT avg_soh_pct AS value FROM rpt.telemetry_daily_rollup ORDER BY snapshot_date DESC LIMIT 1;",
+          "rawSql": "SELECT avg_soh_pct AS value FROM rpt.telemetry_daily_rollup WHERE scope_path = 'vn' ORDER BY snapshot_date DESC LIMIT 1;",
           "refId": "A"
         }
       ]
     },
     {
       "datasource": { "type": "postgres", "uid": "PostgreSQL-B2B" },
-      "fieldConfig": { "defaults": { "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "red", "value": 1 }] } }, "overrides": [] },
-      "gridPos": { "h": 7, "w": 8, "x": 16, "y": 0 },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "red", "value": 1 }] }
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 5, "w": 8, "x": 16, "y": 0 },
       "id": 3,
-      "title": "Battery Alerts (Temp > 55°C / SoH < 80%)",
+      "title": "Active Battery Alerts (Temp > 55°C / SoH < 80%)",
       "type": "stat",
       "targets": [
         {
           "format": "table",
-          "rawSql": "SELECT (COALESCE(vehicles_temp_alert, 0) + COALESCE(vehicles_soh_below_80, 0)) AS value FROM rpt.telemetry_daily_rollup ORDER BY snapshot_date DESC LIMIT 1;",
+          "rawSql": "SELECT (COALESCE(vehicles_temp_alert, 0) + COALESCE(vehicles_soh_below_80, 0)) AS value FROM rpt.telemetry_daily_rollup WHERE scope_path = 'vn' ORDER BY snapshot_date DESC LIMIT 1;",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "datasource": { "type": "postgres", "uid": "PostgreSQL-B2B" },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "custom": { "drawStyle": "line", "lineInterpolation": "smooth" }
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 5 },
+      "id": 4,
+      "title": "Daily Telemetry Reporting Trend (Scope: vn)",
+      "type": "timeseries",
+      "targets": [
+        {
+          "format": "time_series",
+          "rawSql": "SELECT snapshot_date::timestamp AS time, vehicles_total AS total, vehicles_reporting AS reporting, vehicles_silent AS silent FROM rpt.telemetry_daily_rollup WHERE scope_path = 'vn' ORDER BY snapshot_date ASC;",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "datasource": { "type": "postgres", "uid": "PostgreSQL-B2B" },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "custom": { "drawStyle": "line", "lineInterpolation": "smooth" }
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 5 },
+      "id": 5,
+      "title": "Battery SoH & Anomaly Alerts Trend (Scope: vn)",
+      "type": "timeseries",
+      "targets": [
+        {
+          "format": "time_series",
+          "rawSql": "SELECT snapshot_date::timestamp AS time, avg_soh_pct AS avg_soh, vehicles_soh_below_80 AS soh_alerts, vehicles_temp_alert AS temp_alerts FROM rpt.telemetry_daily_rollup WHERE scope_path = 'vn' ORDER BY snapshot_date ASC;",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "datasource": { "type": "postgres", "uid": "PostgreSQL-B2B" },
+      "fieldConfig": { "defaults": { "color": { "mode": "palette-classic" }, "mappings": [] }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 13 },
+      "id": 6,
+      "title": "Tenant Scope Telemetry Breakdown (Latest Snapshot)",
+      "type": "table",
+      "targets": [
+        {
+          "format": "table",
+          "rawSql": "SELECT scope_path, vehicles_total, vehicles_reporting, vehicles_silent, reporting_rate, avg_soh_pct, vehicles_soh_below_80, vehicles_temp_alert FROM rpt.telemetry_daily_rollup WHERE snapshot_date = (SELECT MAX(snapshot_date) FROM rpt.telemetry_daily_rollup) ORDER BY scope_path ASC;",
           "refId": "A"
         }
       ]
@@ -57,10 +136,10 @@
   "schemaVersion": 38,
   "style": "dark",
   "tags": ["b2b", "telemetry", "battery", "j2"],
-  "time": { "from": "now-7d", "to": "now" },
+  "time": { "from": "now-30d", "to": "now" },
   "timepicker": {},
   "timezone": "browser",
   "title": "B2B Portal - Telemetry & Battery Health",
   "uid": "b2b-telemetry-battery-health",
-  "version": 1
+  "version": 2
 }

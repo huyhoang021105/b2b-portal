@@ -2,16 +2,122 @@
   "annotations": { "list": [] },
   "editable": true,
   "fiscalYearStartMonth": 0,
-  "graphTooltip": 0,
+  "graphTooltip": 1,
   "id": null,
   "links": [],
   "liveNow": false,
   "panels": [
     {
       "datasource": { "type": "postgres", "uid": "PostgreSQL-B2B" },
-      "fieldConfig": { "defaults": { "color": { "mode": "palette-classic" }, "mappings": [] }, "overrides": [] },
-      "gridPos": { "h": 7, "w": 8, "x": 0, "y": 0 },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "red", "value": 1 }] }
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 5, "w": 8, "x": 0, "y": 0 },
       "id": 1,
+      "title": "Open Error Cases",
+      "type": "stat",
+      "targets": [
+        {
+          "format": "table",
+          "rawSql": "SELECT COUNT(*) AS value FROM ops.error_case WHERE status != 'RESOLVED';",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "datasource": { "type": "postgres", "uid": "PostgreSQL-B2B" },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 1 }, { "color": "red", "value": 5 }] },
+          "unit": "percent"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 5, "w": 8, "x": 8, "y": 0 },
+      "id": 2,
+      "title": "Overall Error Rate (24h)",
+      "type": "stat",
+      "targets": [
+        {
+          "format": "table",
+          "rawSql": "SELECT ROUND(COALESCE(SUM(error_count)::numeric * 100.0 / NULLIF(SUM(total_requests), 0), 0.0), 2) AS value FROM rpt.request_hourly_rollup WHERE bucket_hour >= now() - interval '24 hours';",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "datasource": { "type": "postgres", "uid": "PostgreSQL-B2B" },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "red", "value": 100 }] }
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 5, "w": 8, "x": 16, "y": 0 },
+      "id": 3,
+      "title": "Spike 02:00 Errors Detected (24h)",
+      "type": "stat",
+      "targets": [
+        {
+          "format": "table",
+          "rawSql": "SELECT COALESCE(SUM(error_count), 0) AS value FROM rpt.request_hourly_rollup WHERE EXTRACT(HOUR FROM bucket_hour) = 2 AND bucket_hour >= now() - interval '24 hours';",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "datasource": { "type": "postgres", "uid": "PostgreSQL-B2B" },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "custom": { "drawStyle": "line", "lineInterpolation": "smooth" }
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 5 },
+      "id": 4,
+      "title": "Hourly Request Latency Percentiles (p50, p95, p99)",
+      "type": "timeseries",
+      "targets": [
+        {
+          "format": "time_series",
+          "rawSql": "SELECT bucket_hour AS time, p50_duration_ms AS p50, p95_duration_ms AS p95, p99_duration_ms AS p99 FROM rpt.request_hourly_rollup ORDER BY bucket_hour ASC;",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "datasource": { "type": "postgres", "uid": "PostgreSQL-B2B" },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "custom": { "drawStyle": "bars" }
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 5 },
+      "id": 5,
+      "title": "Hourly Error Volume & 02:00 Spike Breakdown",
+      "type": "timeseries",
+      "targets": [
+        {
+          "format": "time_series",
+          "rawSql": "SELECT bucket_hour AS time, error_count, client_error_4xx, server_error_5xx, timeout_count FROM rpt.request_hourly_rollup ORDER BY bucket_hour ASC;",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "datasource": { "type": "postgres", "uid": "PostgreSQL-B2B" },
+      "fieldConfig": { "defaults": { "color": { "mode": "palette-classic" }, "mappings": [] }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 13 },
+      "id": 6,
       "title": "Action List: Cases by Status",
       "type": "piechart",
       "targets": [
@@ -25,29 +131,14 @@
     {
       "datasource": { "type": "postgres", "uid": "PostgreSQL-B2B" },
       "fieldConfig": { "defaults": { "color": { "mode": "palette-classic" }, "mappings": [] }, "overrides": [] },
-      "gridPos": { "h": 7, "w": 16, "x": 8, "y": 0 },
-      "id": 2,
-      "title": "Hourly Request Latency Percentiles (p50, p95, p99)",
-      "type": "timeseries",
-      "targets": [
-        {
-          "format": "time_series",
-          "rawSql": "SELECT bucket_hour AS time, p50_duration_ms AS p50, p95_duration_ms AS p95, p99_duration_ms AS p99 FROM rpt.request_hourly_rollup ORDER BY bucket_hour ASC;",
-          "refId": "A"
-        }
-      ]
-    },
-    {
-      "datasource": { "type": "postgres", "uid": "PostgreSQL-B2B" },
-      "fieldConfig": { "defaults": { "color": { "mode": "palette-classic" }, "mappings": [] }, "overrides": [] },
-      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 7 },
-      "id": 3,
+      "gridPos": { "h": 8, "w": 16, "x": 8, "y": 13 },
+      "id": 7,
       "title": "Top Deduplicated Error Cases (Action List)",
       "type": "table",
       "targets": [
         {
           "format": "table",
-          "rawSql": "SELECT fingerprint, source, component, error_code, severity, occurrence_count, status, last_seen_at FROM ops.error_case ORDER BY occurrence_count DESC LIMIT 15;",
+          "rawSql": "SELECT fingerprint, source, component, error_code, severity, occurrence_count, status, last_seen_at FROM ops.error_case ORDER BY occurrence_count DESC LIMIT 20;",
           "refId": "A"
         }
       ]
@@ -62,5 +153,5 @@
   "timezone": "browser",
   "title": "B2B Portal - Operations Error & Action List",
   "uid": "b2b-ops-error-action-list",
-  "version": 1
+  "version": 2
 }
