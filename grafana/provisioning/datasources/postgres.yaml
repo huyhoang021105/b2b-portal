@@ -3,13 +3,14 @@ apiVersion: 1
 datasources:
   - name: PostgreSQL-B2B
     type: postgres
+    uid: PostgreSQL-B2B
     access: proxy
     url: postgres:5432
-    user: ${DB_USER:-b2b_portal}
+    user: ${DB_USER}
     secureJsonData:
-      password: ${DB_PASSWORD:-postgres}
+      password: ${DB_PASSWORD}
     jsonData:
-      database: ${DB_NAME:-b2b_portal}
+      database: ${DB_NAME}
       sslmode: 'disable'
       maxOpenConns: 5
       maxIdleConns: 2
