@@ -6,6 +6,8 @@ import com.company.report.fleet.adapter.out.PostgresVehicleStateSourceAdapter;
 import com.company.report.fleet.application.usecase.BuildFleetDailyRollupService;
 import com.company.report.fleet.application.usecase.BuildVehicleDailySnapshotService;
 import com.company.report.identityreport.adapter.out.PostgresDimTenantRefreshAdapter;
+import com.company.report.identityreport.adapter.out.PostgresOrgDailySnapshotWriterAdapter;
+import com.company.report.identityreport.application.usecase.BuildOrgDailySnapshotService;
 import com.company.report.identityreport.application.usecase.DimTenantRefreshService;
 import com.company.report.shared.adapter.out.PostgresJobRunHistoryAdapter;
 import com.company.report.shared.application.port.JobRunHistory;
@@ -52,12 +54,19 @@ public class JobsConfiguration {
     }
 
     @Bean
+    public BuildOrgDailySnapshotService buildOrgDailySnapshotService(
+            JdbcTemplate jdbc, JobRunRecorder recorder, JobRunHistory history) {
+        return new BuildOrgDailySnapshotService(new PostgresOrgDailySnapshotWriterAdapter(jdbc), recorder, history);
+    }
+
+    @Bean
     public DailyJobsRunner dailyJobsRunner(@Value("${jobs.run.from}") String from,
                                            @Value("${jobs.run.to:${jobs.run.from}}") String to,
                                            DimTenantRefreshService dimTenantRefresh,
                                            BuildVehicleDailySnapshotService vehicleSnapshot,
-                                           BuildFleetDailyRollupService fleetRollup) {
+                                           BuildFleetDailyRollupService fleetRollup,
+                                           BuildOrgDailySnapshotService orgSnapshot) {
         return new DailyJobsRunner(LocalDate.parse(from), LocalDate.parse(to),
-                dimTenantRefresh, vehicleSnapshot, fleetRollup);
+                dimTenantRefresh, vehicleSnapshot, fleetRollup, orgSnapshot);
     }
 }
