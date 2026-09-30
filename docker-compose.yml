@@ -61,6 +61,9 @@ services:
       - GF_SECURITY_ADMIN_USER=${GRAFANA_USER:-admin}
       - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASSWORD:-admin}
       - GF_USERS_ALLOW_SIGN_UP=false
+      - DB_USER=${DB_USER:-b2b_portal}
+      - DB_PASSWORD=${DB_PASSWORD:-postgres}
+      - DB_NAME=${DB_NAME:-b2b_portal}
     volumes:
       - ./grafana/provisioning:/etc/grafana/provisioning
     depends_on:
