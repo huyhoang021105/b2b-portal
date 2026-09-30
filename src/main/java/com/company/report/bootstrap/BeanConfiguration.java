@@ -8,6 +8,9 @@ import com.company.report.errorcase.application.port.ErrorCaseRepositoryPort;
 import com.company.report.errorcase.application.port.RequestHourlyRollupRepositoryPort;
 import com.company.report.errorcase.application.usecase.ErrorCaseService;
 import com.company.report.errorcase.application.usecase.RequestHourlyRollupService;
+import com.company.report.fleet.adapter.out.PostgresFleetDailyRollupQueryAdapter;
+import com.company.report.fleet.application.port.FleetDailyRollupQueryPort;
+import com.company.report.fleet.application.usecase.FleetOverviewService;
 import com.company.report.ingest.adapter.out.InMemoryIngestEventRepositoryAdapter;
 import com.company.report.ingest.adapter.out.PostgresIngestEventRepositoryAdapter;
 import com.company.report.ingest.application.port.IngestEventRepositoryPort;
@@ -19,6 +22,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -78,5 +82,19 @@ public class BeanConfiguration {
     public RequestHourlyRollupService requestHourlyRollupService(
             RequestHourlyRollupRepositoryPort requestHourlyRollupRepositoryPort) {
         return new RequestHourlyRollupService(requestHourlyRollupRepositoryPort);
+    }
+
+    // --- Fleet Context (J1) ---
+    // No DataSource (context smoke test): an empty report instead of failing to start.
+    @Bean
+    public FleetDailyRollupQueryPort fleetDailyRollupQueryPort(Optional<JdbcTemplate> jdbcTemplate) {
+        return jdbcTemplate
+                .<FleetDailyRollupQueryPort>map(PostgresFleetDailyRollupQueryAdapter::new)
+                .orElseGet(() -> (snapshotDate, scope) -> List.of());
+    }
+
+    @Bean
+    public FleetOverviewService fleetOverviewService(FleetDailyRollupQueryPort fleetDailyRollupQueryPort) {
+        return new FleetOverviewService(fleetDailyRollupQueryPort);
     }
 }
