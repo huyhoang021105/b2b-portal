@@ -5,4 +5,8 @@ import java.util.UUID;
 
 public interface BuildTelemetryDailySnapshotUseCase {
     int buildSnapshot(LocalDate snapshotDate, UUID jobRunId);
+
+    default int buildSnapshot(LocalDate snapshotDate) {
+        return buildSnapshot(snapshotDate, null);
+    }
 }

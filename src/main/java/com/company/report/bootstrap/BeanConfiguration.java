@@ -15,6 +15,9 @@ import com.company.report.ingest.adapter.out.InMemoryIngestEventRepositoryAdapte
 import com.company.report.ingest.adapter.out.PostgresIngestEventRepositoryAdapter;
 import com.company.report.ingest.application.port.IngestEventRepositoryPort;
 import com.company.report.ingest.application.usecase.IngestEventService;
+import com.company.report.shared.adapter.out.InMemoryJobRunRecorder;
+import com.company.report.shared.adapter.out.PostgresJobRunRecorder;
+import com.company.report.shared.application.port.JobRunRecorder;
 import com.company.report.telemetry.adapter.out.InMemoryTelemetryRepositoryAdapter;
 import com.company.report.telemetry.adapter.out.InMemoryTelemetrySnapshotRepositoryAdapter;
 import com.company.report.telemetry.adapter.out.PostgresTelemetryRollupRepositoryAdapter;
@@ -54,6 +57,14 @@ public class BeanConfiguration {
         return new ErrorCaseService(errorCaseRepositoryPort);
     }
 
+    // --- Shared Job Foundation ---
+    @Bean
+    public JobRunRecorder jobRunRecorder(Optional<JdbcTemplate> jdbcTemplate) {
+        return jdbcTemplate
+                .<JobRunRecorder>map(PostgresJobRunRecorder::new)
+                .orElseGet(InMemoryJobRunRecorder::new);
+    }
+
     // --- Telemetry Context (J2) ---
     @Bean
     public TelemetrySnapshotRepositoryPort telemetrySnapshotRepositoryPort(Optional<JdbcTemplate> jdbcTemplate) {
@@ -63,8 +74,10 @@ public class BeanConfiguration {
     }
 
     @Bean
-    public BuildTelemetryDailySnapshotService buildTelemetryDailySnapshotService(TelemetrySnapshotRepositoryPort snapshotPort) {
-        return new BuildTelemetryDailySnapshotService(snapshotPort);
+    public BuildTelemetryDailySnapshotService buildTelemetryDailySnapshotService(
+            TelemetrySnapshotRepositoryPort snapshotPort,
+            JobRunRecorder jobRunRecorder) {
+        return new BuildTelemetryDailySnapshotService(snapshotPort, jobRunRecorder);
     }
 
     @Bean
@@ -75,8 +88,10 @@ public class BeanConfiguration {
     }
 
     @Bean
-    public BuildTelemetryDailyRollupService buildTelemetryDailyRollupService(TelemetryRepositoryPort telemetryRepositoryPort) {
-        return new BuildTelemetryDailyRollupService(telemetryRepositoryPort);
+    public BuildTelemetryDailyRollupService buildTelemetryDailyRollupService(
+            TelemetryRepositoryPort telemetryRepositoryPort,
+            JobRunRecorder jobRunRecorder) {
+        return new BuildTelemetryDailyRollupService(telemetryRepositoryPort, jobRunRecorder);
     }
 
     @Bean
