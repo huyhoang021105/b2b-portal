@@ -39,7 +39,11 @@ echo "[5/5] apply V17 (partition) + V18 (ingest_event indexes), ANALYZE, EXPLAIN
 for v in 17 18; do
   psql_x --single-transaction -d "$DB" < "$(ls src/main/resources/db/migration/V${v}__*.sql)"
 done
-psql_x -d "$DB" -c "ANALYZE rpt.vehicle_daily_snapshot" -c "ANALYZE ops.ingest_event"
+# VACUUM too, not only ANALYZE: the seed VACUUMed the "before" tables, and the rows V17 copied into the
+# partitions have no visibility map yet. Without it the "after" plans pay hint-bit writes and cannot
+# use index-only scans, which made the partitioned reads look slower than they are.
+psql_x -d "$DB" -c "SET max_parallel_maintenance_workers = 0" \
+  -c "VACUUM ANALYZE rpt.vehicle_daily_snapshot" -c "VACUUM ANALYZE ops.ingest_event"
 psql_x -d "$DB" < bench/explain/w3_queries.sql > "$OUT/w3-after.txt"
 
 # Per query: execution time, top-level buffers, indexes used, and how many snapshot partitions were scanned.

@@ -23,20 +23,26 @@ Kết quả đầy đủ nằm ở `bench/explain/out/w3-before.txt` và `w3-aft
 
 ## 2. Kết quả
 
-> Chưa đo. Chạy script rồi điền từ bảng tóm tắt; không điền số ước lượng.
+Đo ngày 2026-10-02, 100k xe × 30 ngày (`run_w3_explain.sh`, cả hai phía đã `VACUUM ANALYZE`). Plan đầy đủ: `bench/explain/out/w3-before.txt`, `w3-after.txt`.
 
-| Query | Trước: thời gian / buffers / index | Sau: thời gian / buffers / index | Partition bị quét (sau) |
+| Query | Trước (V1–V16) | Sau (+ V17, V18) | Plan sau |
 |---|---|---|---|
-| `snapshot_read`: đọc bản tin của job snapshot, D = 10/09 | | | — |
-| `snapshot_one_day`: 1 ngày snapshot | | | kỳ vọng 1 (`y2026m09`) |
-| `snapshot_d_d1_d7`: D, D-1, D-7 (rollup) | | | kỳ vọng 1 (cả 3 ngày đều thuộc tháng 9) |
-| `events_one_day`: bản tin 1 ngày, mọi loại | | | — |
-| `occurred_at_correlation` | | | — |
+| `snapshot_read`: đọc bản tin của job snapshot, D = 10/09 | 5.594 ms, đọc 80.623 trang, sort tràn đĩa | 5.957 ms, đọc 50.960 trang, sort tràn đĩa (≈203 MB) | Bitmap qua **BRIN** rồi sort; **không dùng** `idx_ingest_event_vehicle_state_last` |
+| `snapshot_one_day`: 1 ngày snapshot | 38,2 ms, 2.061 trang | 40,8 ms, 2.067 trang | Chỉ quét `vehicle_daily_snapshot_y2026m09` (pruning) |
+| `snapshot_d_d1_d7`: D, D-1, D-7 (rollup) | 23,8 ms, 248 trang | 23,3 ms, 264 trang | Index Only Scan, chỉ `y2026m09` |
+| `events_one_day`: bản tin 1 ngày, mọi loại | **627,7 ms**, đọc 18.700 trang | **12,6 ms**, đọc 4 trang (4.227 trong cache) | Bitmap qua `idx_ingest_event_occurred_at_brin` |
+| `occurred_at_correlation` | 1,000 | 1,000 | Dữ liệu bench ghi theo thứ tự thời gian |
+
+**Kết luận theo số đo:**
+- **BRIN (V18b) có hiệu quả rõ:** lọc bản tin theo 1 ngày nhanh hơn khoảng 50 lần, số trang phải đọc từ đĩa gần như về 0.
+- **Partition (V17) giữ nguyên tốc độ đọc 1 ngày** (38 → 41 ms, 24 → 23 ms): các query vốn đã có index `(snapshot_date, status)` nên không chậm. Lợi ích đo được là **pruning** (plan chỉ chạm partition tháng 9); lợi ích chính là vận hành: tháng cũ detach/lưu trữ được mà không phải `DELETE` hàng triệu dòng.
+- **Index partial + expression (V18a) không được planner dùng.** Điều kiện `occurred_at < D+1` khớp phần lớn bản tin xe (700k dòng), nên đọc theo thứ tự index (truy cập ngẫu nhiên) đắt hơn đọc tuần tự rồi sort. `snapshot_read` không nhanh hơn (5,6 → 6,0 s). Kỳ vọng ở mục 3 dưới đây **không đúng** với dữ liệu này.
+- Lần đo đầu (chỉ `ANALYZE`, chưa `VACUUM`) cho partition chậm hơn 2–10 lần. Lý do là các dòng vừa chép sang chưa có visibility map, không dùng được Index Only Scan. Đã sửa script; khi chạy V17 trên DB thật nên `VACUUM ANALYZE rpt.vehicle_daily_snapshot` ngay sau đó.
 
 ## 3. Đọc kết quả thế nào
 
 **V18a, `idx_ingest_event_vehicle_state_last`** (partial + expression):
-- Khoá index trùng đúng `ORDER BY` của câu `DISTINCT ON` (`vehicle_id`, `occurred_at DESC`, `event_id DESC`), nên các dòng đi ra đã sắp xếp sẵn. Kỳ vọng: plan **trước** có `Sort` trên toàn bộ bản tin xe (có thể tràn ra đĩa, thấy `temp read/written`); plan **sau** không còn `Sort`, thay bằng `Index Scan using idx_ingest_event_vehicle_state_last`.
+- Khoá index trùng đúng `ORDER BY` của câu `DISTINCT ON` (`vehicle_id`, `occurred_at DESC`, `event_id DESC`), nên các dòng đi ra đã sắp xếp sẵn. Kỳ vọng ban đầu: plan **sau** không còn `Sort`, thay bằng `Index Scan using idx_ingest_event_vehicle_state_last`. **Thực tế đo được (mục 2): planner không dùng index này** vì query đọc phần lớn bảng; xem kết luận ở mục 2.
 - Chỉ index dòng `vehicle.state.changed`, nên 1,5 triệu dòng telemetry không làm index to ra.
 - **Giá phải trả:** mọi INSERT bản tin xe phải cập nhật thêm index này. Ngoài ra DB từ chối bản tin xe có `vehicle_id` không phải số, vì biểu thức được tính ngay lúc ghi. Contract vốn coi bản tin như vậy là lỗi (decision 007).
 
