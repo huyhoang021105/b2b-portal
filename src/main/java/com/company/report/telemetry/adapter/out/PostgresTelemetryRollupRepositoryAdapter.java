@@ -59,19 +59,10 @@ public class PostgresTelemetryRollupRepositoryAdapter implements TelemetryReposi
     public int executeRollup(LocalDate snapshotDate, UUID jobRunId) {
         Objects.requireNonNull(snapshotDate, "snapshotDate must not be null");
         UUID effectiveRunId = jobRunId != null ? jobRunId : UUID.randomUUID();
-        long startTime = System.currentTimeMillis();
 
-        // 1. Record RUNNING in ops.job_run_log (Decision 006 §6)
-        jdbcTemplate.update("""
-                INSERT INTO ops.job_run_log (run_id, job_name, target_date, status, started_at)
-                VALUES (?, 'telemetry_daily_rollup', ?, 'RUNNING', now())
-                ON CONFLICT (run_id) DO NOTHING
-                """, effectiveRunId, Date.valueOf(snapshotDate));
-
-        try {
-            // 2. Perform rollup across all dim_tenant scopes, pulling vehicles_total from J1 vehicle_daily_snapshot
-            // and latestRevision telemetry from rpt.telemetry_daily_snapshot.
-            String sql = """
+        // Perform rollup across all dim_tenant scopes, pulling vehicles_total from J1 vehicle_daily_snapshot
+        // and latestRevision telemetry from rpt.telemetry_daily_snapshot.
+        String sql = """
                     WITH
                     scopes AS (
                         SELECT tenant_path AS scope_path
@@ -150,34 +141,8 @@ public class PostgresTelemetryRollupRepositoryAdapter implements TelemetryReposi
                         updated_at = now()
                     """;
 
-            Date sqlDate = Date.valueOf(snapshotDate);
-            int count = jdbcTemplate.update(sql, sqlDate, sqlDate, sqlDate, effectiveRunId);
-            long elapsed = System.currentTimeMillis() - startTime;
-
-            // 3. Mark SUCCESS in ops.job_run_log
-            jdbcTemplate.update("""
-                    UPDATE ops.job_run_log
-                    SET status = 'SUCCESS',
-                        finished_at = now(),
-                        duration_ms = ?,
-                        records_processed = ?
-                    WHERE run_id = ?
-                    """, elapsed, count, effectiveRunId);
-
-            return count;
-        } catch (Exception ex) {
-            long elapsed = System.currentTimeMillis() - startTime;
-            String safeError = ex.getMessage() != null ? ex.getMessage().substring(0, Math.min(ex.getMessage().length(), 250)) : "Unknown error";
-            jdbcTemplate.update("""
-                    UPDATE ops.job_run_log
-                    SET status = 'FAILED',
-                        finished_at = now(),
-                        duration_ms = ?,
-                        error_message = ?
-                    WHERE run_id = ?
-                    """, elapsed, safeError, effectiveRunId);
-            throw ex;
-        }
+        Date sqlDate = Date.valueOf(snapshotDate);
+        return jdbcTemplate.update(sql, sqlDate, sqlDate, sqlDate, effectiveRunId);
     }
 
     @Override
