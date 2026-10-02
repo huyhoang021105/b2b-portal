@@ -62,7 +62,16 @@ Tuần 3 J1 phải viết các job biến dữ liệu mock (bản tin xe và b�
 - `is_new` so với org snapshot D-1, cùng quy tắc với snapshot xe: chưa từng chạy thì D là ngày đầu (`false`); đã có lịch sử mà thiếu D-1 thì FAILED.
 - Runner chạy mỗi ngày theo thứ tự: snapshot xe → rollup → org.
 
-**Chạy lại một ngày cũ (cả ba job):** các cột so với ngày trước (`is_new`, `status_changed`, `unassigned_days`, `added_*`/`removed_*`) của các ngày **sau** D đã được tính từ dữ liệu cũ của D và không tự tính lại. Muốn số đúng thì chạy lại từ D đến hết khoảng ngày (`JOBS_RUN_FROM=D`). Runner mặc định luôn chạy lại toàn bộ khoảng ngày theo thứ tự. Tự động tính lại các ngày sau là phần backfill của tuần 4.
+## Job user snapshot (Phase 5b)
+
+`BuildUserDailySnapshotService` (`job_name = user_daily_snapshot`): một câu `INSERT … SELECT` theo mục "User" bên dưới, xoá rồi ghi lại cả ngày trong một transaction.
+
+- **Không cần ngày trước hay job khác:** không có cột nào so với D-1, không đọc output của job khác, nên ngày nào cũng build độc lập được, theo thứ tự nào cũng được.
+- Chỉ lưu tên miền email (PII). `role_codes` sắp xếp `COLLATE "C"`, không phụ thuộc locale của DB.
+- Test chéo: số user theo org trong `user_daily_snapshot` = `user_count`/`active_user_count` của `org_daily_snapshot`, mọi ngày.
+- Runner chạy mỗi ngày: snapshot xe → rollup → org → user.
+
+**Chạy lại một ngày cũ (snapshot xe, rollup, org):** các cột so với ngày trước (`is_new`, `status_changed`, `unassigned_days`, `added_*`/`removed_*`) của các ngày **sau** D đã được tính từ dữ liệu cũ của D và không tự tính lại. Muốn số đúng thì chạy lại từ D đến hết khoảng ngày (`JOBS_RUN_FROM=D`). Runner mặc định luôn chạy lại toàn bộ khoảng ngày theo thứ tự. Tự động tính lại các ngày sau là phần backfill của tuần 4.
 
 ## Dữ liệu mock và đáp án (Phase 2)
 

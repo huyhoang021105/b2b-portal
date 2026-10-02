@@ -3,6 +3,7 @@ package com.company.report.bootstrap;
 import com.company.report.fleet.application.usecase.BuildFleetDailyRollupService;
 import com.company.report.fleet.application.usecase.BuildVehicleDailySnapshotService;
 import com.company.report.identityreport.application.usecase.BuildOrgDailySnapshotService;
+import com.company.report.identityreport.application.usecase.BuildUserDailySnapshotService;
 import com.company.report.identityreport.application.usecase.DimTenantRefreshService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -14,7 +15,8 @@ import java.util.Objects;
 
 /**
  * Runs the daily jobs once, for every day of [from, to] in order (decision 008 D5): refresh
- * dim_tenant, then per day the vehicle snapshot, the fleet rollup and the org snapshot. Scheduling is week 4.
+ * dim_tenant, then per day the vehicle snapshot, the fleet rollup, the org and the user snapshot.
+ * Scheduling is week 4.
  * Any failed job stops the run and fails startup, so a one-shot container exits non-zero.
  */
 public class DailyJobsRunner implements ApplicationRunner {
@@ -27,10 +29,11 @@ public class DailyJobsRunner implements ApplicationRunner {
     private final BuildVehicleDailySnapshotService vehicleSnapshot;
     private final BuildFleetDailyRollupService fleetRollup;
     private final BuildOrgDailySnapshotService orgSnapshot;
+    private final BuildUserDailySnapshotService userSnapshot;
 
     public DailyJobsRunner(LocalDate from, LocalDate to, DimTenantRefreshService dimTenantRefresh,
                            BuildVehicleDailySnapshotService vehicleSnapshot, BuildFleetDailyRollupService fleetRollup,
-                           BuildOrgDailySnapshotService orgSnapshot) {
+                           BuildOrgDailySnapshotService orgSnapshot, BuildUserDailySnapshotService userSnapshot) {
         this.from = Objects.requireNonNull(from, "from");
         this.to = Objects.requireNonNull(to, "to");
         if (to.isBefore(from)) {
@@ -40,6 +43,7 @@ public class DailyJobsRunner implements ApplicationRunner {
         this.vehicleSnapshot = Objects.requireNonNull(vehicleSnapshot, "vehicleSnapshot");
         this.fleetRollup = Objects.requireNonNull(fleetRollup, "fleetRollup");
         this.orgSnapshot = Objects.requireNonNull(orgSnapshot, "orgSnapshot");
+        this.userSnapshot = Objects.requireNonNull(userSnapshot, "userSnapshot");
     }
 
     @Override
@@ -50,6 +54,7 @@ public class DailyJobsRunner implements ApplicationRunner {
             vehicleSnapshot.build(day);
             fleetRollup.build(day);
             orgSnapshot.build(day);
+            userSnapshot.build(day);
         }
         log.info("daily jobs finished from={} to={}", from, to);
     }
