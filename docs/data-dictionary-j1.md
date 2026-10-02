@@ -1,8 +1,8 @@
 # Data Dictionary — Track J1 (Fleet Overview & Org/User)
 
-Định nghĩa mọi bảng và cột `rpt.*` do J1 phụ trách, theo trạng thái schema **sau V17**.
+Định nghĩa mọi bảng và cột `rpt.*` do J1 phụ trách, theo trạng thái schema **sau V18**.
 
-- Migration: `V3` (dim + fleet bản đầu), `V5` (org/user bản đầu), `V7` và `V9` (tạo lại cho khớp contract), `V11` (index), `V13` (cây tenant + `dim_date` 2026, của J2), `V14` (`dim_date` 2020–2035), `V15` (dữ liệu mock driver/user), `V16` (partition snapshot xe), `V17` (index `ops.ingest_event`).
+- Migration: `V3` (dim + fleet bản đầu), `V5` (org/user bản đầu), `V7` và `V9` (tạo lại cho khớp contract), `V11` (index), `V13` (cây tenant + `dim_date` 2026, của J2), `V14` (`dim_date` 2020–2035), `V15` (dữ liệu mock driver/user), `V16` (partition `ops.request_log`, `rpt.request_hourly_rollup`, của J2), `V17` (partition snapshot xe), `V18` (index `ops.ingest_event`).
 - Đối chiếu từng cột với contract và lịch sử đổi tên V3/V5 → V7/V9: `docs/decisions/005-align-rpt-tables-with-contract.md`.
 - Định dạng path, ngày báo cáo, cách tính chỉ số: `docs/decisions/006-scope-path-dims-shared-metrics.md`.
 - Job ghi các bảng, quy tắc tính từng cột, giới hạn: `docs/decisions/008-w3-fleet-jobs.md`. Cột nào nằm ở snapshot, cột nào ở rollup và vì sao: `docs/snapshot-vs-rollup-j1.md`.
@@ -69,7 +69,7 @@
 - **Mục đích:** Periodic snapshot: ảnh chụp trạng thái mỗi xe cuối ngày D. Là nguồn duy nhất để tính `fleet_daily_rollup` và so sánh D với D-1/D-7.
 - **Grain:** `(snapshot_date, vehicle_id)`. Xe có mặt ngày D khi đã tạo trước hết ngày D và chưa bị xoá trước đầu ngày D.
 - **Nạp bởi:** job `fleet_vehicle_snapshot`. Nguồn là `ops.ingest_event`: bản tin `vehicle.state.changed` hợp lệ cuối cùng trước `(D+1) 00:00 +07` (trùng giờ thì `event_id` lớn hơn thắng, bản tin `status` lạ bị loại trước), cộng `dim_tenant` (tenant id, branch), `identity.organization` (tên org hiện tại), `biz.driver` (tên driver hiện tại). `is_new`, `status_changed`, `unassigned_days` so với snapshot D-1, không đọc lại bản tin cũ.
-- **Migration:** V7 (tạo lại từ V3), index thêm ở V11. **V16: partition `RANGE (snapshot_date)` theo tháng** (`vehicle_daily_snapshot_y2026m08` … `_y2027m12`, cộng `_default`). Index tạo trên bảng cha nên có ở mọi partition. Query lọc 1 ngày chỉ quét partition của tháng đó (`docs/explain-w3-j1.md`).
+- **Migration:** V7 (tạo lại từ V3), index thêm ở V11. **V17: partition `RANGE (snapshot_date)` theo tháng** (`vehicle_daily_snapshot_y2026m08` … `_y2027m12`, cộng `_default`). Index tạo trên bảng cha nên có ở mọi partition. Query lọc 1 ngày chỉ quét partition của tháng đó (`docs/explain-w3-j1.md`).
 
 | Tên cột | Kiểu dữ liệu | Nullable | Ràng buộc / Mặc định | Ý nghĩa & Mô tả |
 |---|---|---|---|---|
@@ -204,4 +204,4 @@
 - **Chạy lại một ngày cũ** không tự tính lại các ngày sau (các cột so với D-1/D-7 của ngày sau vẫn dùng dữ liệu cũ). Muốn đúng thì chạy lại từ D tới hết khoảng. Tự động tính lại là phần backfill tuần 4.
 - **Tenant đổi path** sau khi đã có bản tin mang path cũ: build lại ngày cũ FAILED, vì `dim_tenant` là SCD 1. Sửa triệt để cần dim có lịch sử (SCD 2) hoặc bản tin mang `tenant_id`. Để tuần 4.
 - **Partition sau 12/2027** chưa có (rơi vào `_default`). Tạo trước partition hằng tháng là việc tuần 4.
-- **Việc của J2** (đã báo trong MR): V17 thêm index lên `ops.ingest_event` của J2; `client_generator.py --mode push` đang lỗi khi gọi `fleet_generator` với `days=5`; runner (`jobs`) chưa chạy các job telemetry nên dashboard telemetry trên compose còn trống.
+- **Việc của J2** (đã báo trong MR): V18 thêm index lên `ops.ingest_event` của J2; runner (`jobs`) chưa chạy các job telemetry nên dashboard telemetry trên compose còn trống.
