@@ -4,6 +4,7 @@ import com.company.report.fleet.application.port.VehicleSnapshotRepositoryPort;
 import com.company.report.fleet.application.port.VehicleStateSourcePort;
 import com.company.report.fleet.domain.SnapshotDiff;
 import com.company.report.fleet.domain.VehicleDailySnapshot;
+import com.company.report.shared.application.DailyJobPreconditions;
 import com.company.report.shared.application.JobExecution;
 import com.company.report.shared.application.port.JobRunHistory;
 import com.company.report.shared.application.port.JobRunRecorder;
@@ -11,7 +12,6 @@ import com.company.report.shared.application.port.JobRunRecorder;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 
 /**
  * Job {@value #JOB_NAME}: builds rpt.vehicle_daily_snapshot for one day (decision 008, Phase 3).
@@ -49,15 +49,9 @@ public class BuildVehicleDailySnapshotService {
     }
 
     private List<VehicleDailySnapshot> diffWithPreviousDay(LocalDate day) {
-        LocalDate previousDay = day.minusDays(1);
-        Optional<LocalDate> lastBuilt = jobRunHistory.lastSuccessBefore(JOB_NAME, day);
-        if (lastBuilt.isEmpty()) {
+        if (!DailyJobPreconditions.previousDayBuilt(jobRunHistory, JOB_NAME, day)) {
             return SnapshotDiff.firstDay(day, stateSource.statesAt(day));
         }
-        if (!lastBuilt.get().equals(previousDay)) {
-            throw new IllegalStateException("missing snapshot for " + previousDay + ": last successful "
-                    + JOB_NAME + " run is for " + lastBuilt.get() + ", build the days in between first");
-        }
-        return SnapshotDiff.nextDay(day, stateSource.statesAt(day), snapshots.findByDate(previousDay));
+        return SnapshotDiff.nextDay(day, stateSource.statesAt(day), snapshots.findByDate(day.minusDays(1)));
     }
 }

@@ -54,6 +54,16 @@ Tuần 3 J1 phải viết các job biến dữ liệu mock (bản tin xe và b�
 - **Runner (D5):** service `jobs` trong docker-compose, chạy sau khi `client` đẩy xong bản tin: refresh `dim_tenant`, rồi mỗi ngày trong `[JOBS_RUN_FROM, JOBS_RUN_TO]` chạy snapshot → rollup, xong thì thoát (`JOBS_RUN_EXIT=true`). Job nào lỗi thì container thoát với mã khác 0. Bean job chỉ được tạo khi có `jobs.run.from`, nên process API không bị ảnh hưởng.
 - Dashboard Grafana fleet lọc `scope_path = 'vn'` (trước đây lấy một node bất kỳ).
 
+## Job org snapshot (Phase 5a)
+
+`BuildOrgDailySnapshotService` (`job_name = org_daily_snapshot`): một câu `INSERT … SELECT` theo đúng mục "Organization" bên dưới, xoá rồi ghi lại cả ngày trong một transaction.
+
+- Cần **snapshot xe ngày D** đã SUCCESS (vì `vehicle_count`), nếu không thì FAILED. `vehicle_count` đếm thẳng từ `rpt.vehicle_daily_snapshot` dưới `root_tenant_path`, không phụ thuộc job rollup. Test bất biến kiểm tra nó bằng `total_vehicles` của rollup tại root.
+- `is_new` so với org snapshot D-1, cùng quy tắc với snapshot xe: chưa từng chạy thì D là ngày đầu (`false`); đã có lịch sử mà thiếu D-1 thì FAILED.
+- Runner chạy mỗi ngày theo thứ tự: snapshot xe → rollup → org.
+
+**Chạy lại một ngày cũ (cả ba job):** các cột so với ngày trước (`is_new`, `status_changed`, `unassigned_days`, `added_*`/`removed_*`) của các ngày **sau** D đã được tính từ dữ liệu cũ của D và không tự tính lại. Muốn số đúng thì chạy lại từ D đến hết khoảng ngày (`JOBS_RUN_FROM=D`). Runner mặc định luôn chạy lại toàn bộ khoảng ngày theo thứ tự. Tự động tính lại các ngày sau là phần backfill của tuần 4.
+
 ## Dữ liệu mock và đáp án (Phase 2)
 
 Sinh bởi `client-generator/fleet_generator.py` và `client-generator/identity_generator.py`, cùng `--seed 42`. Chạy lại cùng seed ra đúng từng byte.

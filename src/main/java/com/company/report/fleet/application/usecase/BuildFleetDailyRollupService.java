@@ -1,13 +1,13 @@
 package com.company.report.fleet.application.usecase;
 
 import com.company.report.fleet.application.port.FleetDailyRollupWriterPort;
+import com.company.report.shared.application.DailyJobPreconditions;
 import com.company.report.shared.application.JobExecution;
 import com.company.report.shared.application.port.JobRunHistory;
 import com.company.report.shared.application.port.JobRunRecorder;
 
 import java.time.LocalDate;
 import java.util.Objects;
-import java.util.Optional;
 
 /**
  * Job {@value #JOB_NAME}: rolls rpt.vehicle_daily_snapshot of one day up the tenant tree into
@@ -35,18 +35,9 @@ public class BuildFleetDailyRollupService {
     public int build(LocalDate day) {
         Objects.requireNonNull(day, "day must not be null");
         return JobExecution.run(jobRunRecorder, JOB_NAME, day, runId -> {
-            requireSnapshotOf(day);
+            DailyJobPreconditions.requireBuilt(jobRunHistory, BuildVehicleDailySnapshotService.JOB_NAME, day,
+                    "vehicle snapshot");
             return writer.replaceDay(day, runId);
         });
-    }
-
-    private void requireSnapshotOf(LocalDate day) {
-        // "Last success before D+1" is D exactly when the snapshot of D succeeded.
-        Optional<LocalDate> lastSnapshot =
-                jobRunHistory.lastSuccessBefore(BuildVehicleDailySnapshotService.JOB_NAME, day.plusDays(1));
-        if (lastSnapshot.isEmpty() || !lastSnapshot.get().equals(day)) {
-            throw new IllegalStateException("missing vehicle snapshot for " + day + ": run "
-                    + BuildVehicleDailySnapshotService.JOB_NAME + " for that day first");
-        }
     }
 }
