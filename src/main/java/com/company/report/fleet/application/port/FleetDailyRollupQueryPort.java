@@ -9,8 +9,9 @@ import java.util.List;
 public interface FleetDailyRollupQueryPort {
 
     /**
-     * Rollup of {@code snapshotDate} for {@code scope} and every tenant node below it,
-     * one row per node (nodes without vehicles included), ordered by scope path.
+     * Stored rollup of {@code snapshotDate} (written by the fleet_daily_rollup job) for {@code scope} and
+     * every tenant node below it, one row per node (nodes without vehicles included), ordered by scope path.
+     * Empty if the job has not run for that day.
      */
-    List<FleetDailyRollup> computeForDate(LocalDate snapshotDate, ScopePath scope);
+    List<FleetDailyRollup> findByDate(LocalDate snapshotDate, ScopePath scope);
 }

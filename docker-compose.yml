@@ -54,6 +54,25 @@ services:
       app:
         condition: service_healthy
 
+  # One-shot: once the client has pushed every event, build dim_tenant, vehicle snapshots and fleet
+  # rollups for each day of the window, then exit (decision 008 D5). Grafana reads the result.
+  jobs:
+    build: .
+    container_name: b2b-portal-jobs
+    command: ["--spring.main.web-application-type=none"]
+    environment:
+      DB_HOST: postgres
+      DB_PORT: ${DB_PORT:-5432}
+      DB_NAME: ${DB_NAME:-b2b_portal}
+      DB_USER: ${DB_USER:-b2b_portal}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres}
+      JOBS_RUN_FROM: ${JOBS_RUN_FROM:-2026-08-24}
+      JOBS_RUN_TO: ${JOBS_RUN_TO:-2026-09-22}
+      JOBS_RUN_EXIT: "true"
+    depends_on:
+      client:
+        condition: service_completed_successfully
+
   grafana:
     image: grafana/grafana-oss:10.4.0
     container_name: b2b-grafana

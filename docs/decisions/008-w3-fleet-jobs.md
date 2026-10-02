@@ -43,6 +43,17 @@ Tuần 3 J1 phải viết các job biến dữ liệu mock (bản tin xe và b�
 - Bản tin có `status` lạ bị loại **trước** khi chọn bản tin cuối, nên không che mất trạng thái hợp lệ trước nó.
 - `org_display_name`, `driver_display` lấy tên **hiện tại** ở nguồn (nguồn không có lịch sử tên).
 
+## Job rollup và runner (Phase 4)
+
+`BuildFleetDailyRollupService` (`job_name = fleet_daily_rollup`): một câu `INSERT … SELECT` trên `rpt.vehicle_daily_snapshot`, mỗi node của `dim_tenant` một dòng (node 0 xe có dòng toàn số 0), kèm 3 cột driver theo D6.
+
+- **Thiếu snapshot ngày D:** job **FAILED**. Rollup một ngày chưa chụp sẽ ghi toàn số 0, nhìn như "hôm đó không có xe".
+- **Ghi:** xoá cả ngày D rồi ghi lại trong một transaction, cùng cách với job snapshot.
+- **API `/reports/fleet-overview` đọc bảng `rpt.fleet_daily_rollup` đã lưu**, không tính lại lúc gọi. API, Grafana và J2 cùng đọc một nguồn. Ngày chưa chạy job thì API trả danh sách rỗng.
+- **`active_rate` = `operational_count / total_vehicles`**, tính ở API (4 chữ số thập phân), `null` khi `total_vehicles = 0`. Không lưu trong bảng.
+- **Runner (D5):** service `jobs` trong docker-compose, chạy sau khi `client` đẩy xong bản tin: refresh `dim_tenant`, rồi mỗi ngày trong `[JOBS_RUN_FROM, JOBS_RUN_TO]` chạy snapshot → rollup, xong thì thoát (`JOBS_RUN_EXIT=true`). Job nào lỗi thì container thoát với mã khác 0. Bean job chỉ được tạo khi có `jobs.run.from`, nên process API không bị ảnh hưởng.
+- Dashboard Grafana fleet lọc `scope_path = 'vn'` (trước đây lấy một node bất kỳ).
+
 ## Dữ liệu mock và đáp án (Phase 2)
 
 Sinh bởi `client-generator/fleet_generator.py` và `client-generator/identity_generator.py`, cùng `--seed 42`. Chạy lại cùng seed ra đúng từng byte.

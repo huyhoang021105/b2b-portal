@@ -9,19 +9,14 @@ import com.company.report.shared.adapter.out.PostgresJobRunHistoryAdapter;
 import com.company.report.shared.adapter.out.PostgresJobRunRecorder;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
-import java.io.BufferedReader;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
@@ -52,7 +47,7 @@ class VehicleSnapshotGoldenTest {
     private static final int DAYS = 30;
     private static final LocalDate LAST_DAY = FIRST_DAY.plusDays(DAYS - 1);
     private static final Path ANSWER = Path.of("client-generator/ground_truth_vehicle_snapshot.csv");
-    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final ObjectMapper JSON = MockFleetEvents.JSON;
 
     @Container
     static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:15-alpine")
@@ -65,22 +60,13 @@ class VehicleSnapshotGoldenTest {
 
     @BeforeAll
     static void loadEventsAndBuildWindow() throws Exception {
-        Flyway.configure()
-                .dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
-                .load().migrate();
-        jdbc = new JdbcTemplate(new DriverManagerDataSource(
-                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword()));
+        jdbc = MockFleetEvents.migrate(POSTGRES);
         stateSource = new PostgresVehicleStateSourceAdapter(jdbc);
         snapshots = new PostgresVehicleSnapshotRepositoryAdapter(jdbc);
         job = new BuildVehicleDailySnapshotService(stateSource, snapshots,
                 new PostgresJobRunRecorder(jdbc), new PostgresJobRunHistoryAdapter(jdbc));
 
-        try (var in = VehicleSnapshotGoldenTest.class.getResourceAsStream("/fleet/events-seed42.jsonl");
-             var reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
-            for (String line; (line = reader.readLine()) != null; ) {
-                insertEvent(JSON.readTree(line));   // re-sent duplicates are skipped like ingest does
-            }
-        }
+        MockFleetEvents.loadEvents(jdbc);
         for (int d = 0; d < DAYS; d++) {
             job.build(FIRST_DAY.plusDays(d));
         }
@@ -211,15 +197,6 @@ class VehicleSnapshotGoldenTest {
         assertEquals(1, snapshots.findByDate(day).size(), "rolled back: the old day is still there");
     }
 
-    private static void insertEvent(JsonNode e) {
-        jdbc.update("""
-                INSERT INTO ops.ingest_event (event_id, occurred_at, event_type, tenant_path, payload)
-                VALUES (CAST(? AS uuid), CAST(? AS timestamptz), ?, CAST(? AS ltree), CAST(? AS jsonb))
-                ON CONFLICT (event_id) DO NOTHING
-                """, e.get("event_id").asText(), e.get("occurred_at").asText(), e.get("event_type").asText(),
-                e.get("tenant_path").asText(), e.get("payload").toString());
-    }
-
     private static void insertVehicleEvent(String occurredAt, String tenantPath, long vehicleId, String status) {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("vehicle_id", vehicleId);
@@ -236,7 +213,7 @@ class VehicleSnapshotGoldenTest {
                 .put("event_type", "vehicle.state.changed")
                 .put("tenant_path", tenantPath)
                 .set("payload", JSON.valueToTree(payload));
-        insertEvent(event);
+        MockFleetEvents.insertEvent(jdbc, event);
     }
 
     private static String statusAndIsNew(LocalDate day, long vehicleId) {
