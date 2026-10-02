@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * V17 (partitioning rpt.vehicle_daily_snapshot) and V18 (ingest_event indexes) on a DB that already has
+ * V17 (partitioning rpt.vehicle_daily_snapshot) and V18 (ingest_event BRIN) on a DB that already has
  * snapshot rows: migrate to V15, insert rows, then migrate to the latest version.
  * The golden tests run on the partitioned table too, which shows the numbers did not change.
  */
@@ -93,7 +93,7 @@ class SnapshotPartitionMigrationTest {
     }
 
     @Test
-    @DisplayName("V7/V11 indexes are back on the partitioned table; V18 indexes exist on ingest_event")
+    @DisplayName("V7/V11 indexes are back on the partitioned table; V18 BRIN exists on ingest_event")
     void indexesExist() {
         List<String> snapshotIndexes = jdbc.queryForList(
                 "SELECT indexname FROM pg_indexes WHERE schemaname = 'rpt' AND tablename = 'vehicle_daily_snapshot' "
@@ -103,8 +103,9 @@ class SnapshotPartitionMigrationTest {
 
         List<String> ingestIndexes = jdbc.queryForList(
                 "SELECT indexname FROM pg_indexes WHERE schemaname = 'ops' AND tablename = 'ingest_event'", String.class);
-        assertTrue(ingestIndexes.containsAll(List.of(
-                "idx_ingest_event_vehicle_state_last", "idx_ingest_event_occurred_at_brin")), ingestIndexes.toString());
+        assertTrue(ingestIndexes.contains("idx_ingest_event_occurred_at_brin"), ingestIndexes.toString());
+        // Measured and left out (docs/explain-w3-j1.md): the planner did not use it, and its cast broke ingest.
+        assertFalse(ingestIndexes.contains("idx_ingest_event_vehicle_state_last"), ingestIndexes.toString());
     }
 
     private static Flyway flyway(String target) {
