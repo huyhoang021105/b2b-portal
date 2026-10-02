@@ -37,7 +37,13 @@ public final class JobExecution {
             rows = work.run(runId);
         } catch (RuntimeException e) {
             String reason = JobFailureMessage.of(e);
-            recorder.fail(runId, reason);
+            try {
+                recorder.fail(runId, reason);
+            } catch (RuntimeException recordFailure) {
+                // E.g. the DB is gone, so the FAILED update fails too. The job's own error stays the
+                // one thrown (it says why the job failed); the recorder's error rides along with it.
+                e.addSuppressed(recordFailure);
+            }
             log.error("job failed job_name={} run_id={} target_date={} reason={}", jobName, runId, targetDate, reason);
             throw e;
         }
