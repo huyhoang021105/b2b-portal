@@ -54,7 +54,7 @@ class FleetTelemetryReconciliationTest {
         BuildFleetDailyRollupService fleetRollup =
                 new BuildFleetDailyRollupService(new PostgresFleetDailyRollupWriterAdapter(jdbc), recorder, history);
         BuildTelemetryDailyRollupService telemetryRollup =
-                new BuildTelemetryDailyRollupService(new PostgresTelemetryRollupRepositoryAdapter(jdbc));
+                new BuildTelemetryDailyRollupService(new PostgresTelemetryRollupRepositoryAdapter(jdbc), recorder);
 
         MockFleetEvents.loadEvents(jdbc);
         for (int d = 0; d < DAYS; d++) {
