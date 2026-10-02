@@ -69,10 +69,13 @@ def generate_dataset(seed: int = 42, days: int = 30, num_vehicles: int = 200):
         "telemetry_stats": {"total": 0, "status_dist": {s: 0 for s in DATA_STATUSES}, "rev1": 0, "rev2": 0, "alerts": 0},
         "error_stats": {"total": 0, "sources": {s[0]: 0 for s in ERROR_SOURCES}, "spike_02_count": 0, "fingerprints_count": 0, "top_fingerprints": {}}
     }
-    # Load fleet snapshots to ensure 100% contract alignment on active vehicles and tenant paths
-    f_args = fleet_parser().parse_args(["--seed", str(seed), "--days", str(days), "--vehicles", str(num_vehicles)])
+    # Load fleet snapshots to ensure 100% contract alignment on active vehicles and tenant paths.
+    # Fleet generator requires at least 30 days and 200 vehicles to satisfy scenario constraints.
+    fleet_days = max(days, 30)
+    fleet_vehicles = max(num_vehicles, 200)
+    f_args = fleet_parser().parse_args(["--seed", str(seed), "--days", str(fleet_days), "--vehicles", str(fleet_vehicles)])
     f_events = fleet_events(f_args)
-    fleet_snaps, _ = fleet_ground_truth(f_events, days)
+    fleet_snaps, _ = fleet_ground_truth(f_events, fleet_days)
 
     # 1. Telemetry ping
     weights = [0.80, 0.04, 0.04, 0.03, 0.02, 0.04, 0.03]
@@ -250,7 +253,7 @@ def main():
     elif args.mode == "bench":
         run_benchmark(args.url, args.duration, args.seed, client_id=args.client_id, run_id=args.run_id)
     elif args.mode == "push":
-        tel, err, _ = generate_dataset(args.seed, days=5, num_vehicles=50)
+        tel, err, _ = generate_dataset(args.seed, days=5, num_vehicles=200)
         # J1: full 30-day fleet stream, so the DB can be checked against ground_truth_fleet.json
         fleet = fleet_events(fleet_parser().parse_args(["--seed", str(args.seed)]))
         events = tel + err + fleet
