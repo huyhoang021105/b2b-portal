@@ -1,6 +1,7 @@
 package com.company.report.fleet.adapter.out;
 
 import com.company.report.fleet.application.port.FleetDailyRollupQueryPort;
+import com.company.report.fleet.application.usecase.BuildVehicleDailySnapshotService;
 import com.company.report.fleet.domain.FleetDailyRollup;
 import com.company.report.shared.ScopePath;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -17,7 +18,7 @@ import java.util.List;
  */
 public class PostgresFleetDailyRollupQueryAdapter implements FleetDailyRollupQueryPort {
 
-    static final String SNAPSHOT_JOB = "fleet_vehicle_snapshot";
+    static final String SNAPSHOT_JOB = BuildVehicleDailySnapshotService.JOB_NAME;
 
     private static final String SQL = """
             -- The date is written as CAST(:snapshotDate AS date) everywhere, not read from a

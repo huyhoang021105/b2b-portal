@@ -52,4 +52,9 @@ tasks.withType<Test> {
     useJUnitPlatform()
     environment("DOCKER_API_VERSION", "1.44")
     systemProperty("docker.client.api.version", "1.44")
+    // Golden/seed tests read answers outside src/. Declared as inputs so that editing an answer
+    // re-runs the tests instead of Gradle reusing an up-to-date result.
+    inputs.files(fileTree("client-generator") { include("ground_truth_*", "seed_reference.sql") })
+        .withPropertyName("groundTruthFiles")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
 }

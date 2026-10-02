@@ -33,6 +33,16 @@ Tuần 3 J1 phải viết các job biến dữ liệu mock (bản tin xe và b�
   - Không xoá dòng dim khi tenant biến mất ở nguồn: tenant ở nguồn xoá mềm (`active = false`), và snapshot cũ vẫn tham chiếu `tenant_id`.
 - **`rpt.dim_date`** mở rộng ra 2020-01-01 → 2035-12-31 (V14). `iso_week` là tuần ISO 8601 (`EXTRACT(WEEK)`), nên 2021-01-01 thuộc tuần 53 và 2024-12-30 thuộc tuần 1; `year` vẫn là năm dương lịch.
 
+## Job snapshot xe (Phase 3)
+
+`BuildVehicleDailySnapshotService` (`job_name = fleet_vehicle_snapshot`): đọc bản tin (D1) → so với snapshot D-1 (`SnapshotDiff`, decision 006 mục 4) → ghi → `job_run_log`.
+
+- **Thiếu D-1:** nếu chưa từng có lần chạy SUCCESS nào trước D thì D là ngày đầu (`is_new = false`, `unassigned_days` bắt đầu từ 0). Nếu đã có lịch sử mà ngày SUCCESS gần nhất không phải D-1 thì job **FAILED** ("missing snapshot for D-1"), vì tính tiếp sẽ sai `is_new`/`unassigned_days` mà không ai biết.
+- **Chạy lại ngày D:** xoá cả ngày D rồi ghi lại trong **một transaction**. Xe biến mất sau khi có bản tin đến muộn không còn sót lại; ghi lỗi thì ngày D cũ giữ nguyên. Chạy lại D không tự tính lại D+1… (backfill là việc tuần 4).
+- **Tenant không có trong `dim_tenant`:** job **FAILED**, message nêu `vehicle_id`. Không bỏ qua âm thầm, vì như vậy rollup J1 sẽ lệch với J2 mà không có dấu vết.
+- Bản tin có `status` lạ bị loại **trước** khi chọn bản tin cuối, nên không che mất trạng thái hợp lệ trước nó.
+- `org_display_name`, `driver_display` lấy tên **hiện tại** ở nguồn (nguồn không có lịch sử tên).
+
 ## Dữ liệu mock và đáp án (Phase 2)
 
 Sinh bởi `client-generator/fleet_generator.py` và `client-generator/identity_generator.py`, cùng `--seed 42`. Chạy lại cùng seed ra đúng từng byte.
