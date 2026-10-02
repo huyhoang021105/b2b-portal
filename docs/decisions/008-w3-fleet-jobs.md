@@ -75,8 +75,8 @@ Tuần 3 J1 phải viết các job biến dữ liệu mock (bản tin xe và b�
 
 ## Partition và index (Phase 6)
 
-- **V16:** `rpt.vehicle_daily_snapshot` partition theo tháng (2026-08 → 2027-12, cộng `DEFAULT`). Dữ liệu có sẵn được **chép sang bảng mới** trong cùng transaction (không cần bảng rỗng như V7/V9). Cột, ràng buộc và index giữ nguyên V7 + V11. Tạo trước partition các tháng sau là việc tuần 4.
-- **V17** (bảng của J2, migration riêng để J2 review): index partial + expression cho câu `DISTINCT ON` của job snapshot, và BRIN trên `occurred_at`. Sau V17, DB từ chối bản tin xe có `vehicle_id` không phải số.
+- **V17:** `rpt.vehicle_daily_snapshot` partition theo tháng (2026-08 → 2027-12, cộng `DEFAULT`). Dữ liệu có sẵn được **chép sang bảng mới** trong cùng transaction (không cần bảng rỗng như V7/V9). Cột, ràng buộc và index giữ nguyên V7 + V11. Tạo trước partition các tháng sau là việc tuần 4.
+- **V18** (bảng của J2, migration riêng để J2 review): index partial + expression cho câu `DISTINCT ON` của job snapshot, và BRIN trên `occurred_at`. Sau V18, DB từ chối bản tin xe có `vehicle_id` không phải số.
 - Bằng chứng và cách đọc: `docs/explain-w3-j1.md`.
 
 ## Dữ liệu mock và đáp án (Phase 2)

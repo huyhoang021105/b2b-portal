@@ -1,4 +1,4 @@
--- V16__rpt_partition_vehicle_daily_snapshot.sql
+-- V17__rpt_partition_vehicle_daily_snapshot.sql
 -- rpt.vehicle_daily_snapshot becomes RANGE-partitioned by snapshot_date, one partition per month
 -- (decision 008 D3). Every job and query filters on one day or a few days, so the planner only
 -- scans the month(s) involved (partition pruning), and old months can later be detached/archived.

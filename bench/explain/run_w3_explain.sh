@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Week 3 EXPLAIN (ANALYZE, BUFFERS): the snapshot job's event read before/after the V17 indexes, and
-# one-day reads of rpt.vehicle_daily_snapshot before/after partitioning (V16). Runs in a separate
+# Week 3 EXPLAIN (ANALYZE, BUFFERS): the snapshot job's event read before/after the V18 indexes, and
+# one-day reads of rpt.vehicle_daily_snapshot before/after partitioning (V17). Runs in a separate
 # database (b2b_explain_w3) inside the compose Postgres, so dev data is never touched.
 # Needs only the Postgres container: docker compose up -d postgres (no app image build).
 # Usage: bench/explain/run_w3_explain.sh                          (100k vehicles x 30 days)
@@ -15,13 +15,13 @@ OUT=bench/explain/out
 mkdir -p "$OUT"
 psql_x() { docker exec -i "$PG" psql -q -v ON_ERROR_STOP=1 -U "$USER_DB" "$@"; }
 
-echo "[1/5] fresh database $DB, migrations V1..V15 without the mock seeds (V13, V15)"
+echo "[1/5] fresh database $DB, migrations V1..V16 without the mock seeds (V13, V15)"
 psql_x -d postgres -c "DROP DATABASE IF EXISTS $DB" -c "CREATE DATABASE $DB"
 # One transaction per file, like Flyway (see run_fleet_explain.sh for why not pg_dump).
 for f in $(ls src/main/resources/db/migration/V*__*.sql | sort -V); do
   v=$(basename "$f" | sed -E 's/^V([0-9]+)__.*/\1/')
   # V13/V15 seed the small mock tree and users; the volume seed below builds its own 221-node tree.
-  if [ "$v" -lt 16 ] && [ "$v" -ne 13 ] && [ "$v" -ne 15 ]; then
+  if [ "$v" -lt 17 ] && [ "$v" -ne 13 ] && [ "$v" -ne 15 ]; then
     psql_x --single-transaction -d "$DB" < "$f" >/dev/null
   fi
 done
@@ -32,11 +32,11 @@ psql_x -d "$DB" -v vehicles="${VEHICLES:-100000}" -v days="${DAYS:-30}" < bench/
 echo "[3/5] seeding ops.ingest_event in time order (takes a few minutes)"
 psql_x -d "$DB" -v vehicles="${VEHICLES:-100000}" -v days="${DAYS:-30}" < bench/explain/w3_seed_events.sql
 
-echo "[4/5] EXPLAIN before V16/V17"
+echo "[4/5] EXPLAIN before V17/V18"
 psql_x -d "$DB" < bench/explain/w3_queries.sql > "$OUT/w3-before.txt"
 
-echo "[5/5] apply V16 (partition) + V17 (ingest_event indexes), ANALYZE, EXPLAIN after"
-for v in 16 17; do
+echo "[5/5] apply V17 (partition) + V18 (ingest_event indexes), ANALYZE, EXPLAIN after"
+for v in 17 18; do
   psql_x --single-transaction -d "$DB" < "$(ls src/main/resources/db/migration/V${v}__*.sql)"
 done
 psql_x -d "$DB" -c "ANALYZE rpt.vehicle_daily_snapshot" -c "ANALYZE ops.ingest_event"

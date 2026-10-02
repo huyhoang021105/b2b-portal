@@ -1,4 +1,4 @@
--- EXPLAIN (ANALYZE, BUFFERS) for week 3, run by run_w3_explain.sh before and after V16 + V17.
+-- EXPLAIN (ANALYZE, BUFFERS) for week 3, run by run_w3_explain.sh before and after V17 + V18.
 -- snapshot_read is the SQL of PostgresVehicleStateSourceAdapter with $1 for :day. Keep in sync.
 
 SET max_parallel_workers_per_gather = 0;   -- see fleet_seed_volume.sql

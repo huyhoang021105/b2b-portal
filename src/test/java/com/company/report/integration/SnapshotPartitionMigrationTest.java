@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * V16 (partitioning rpt.vehicle_daily_snapshot) and V17 (ingest_event indexes) on a DB that already has
+ * V17 (partitioning rpt.vehicle_daily_snapshot) and V18 (ingest_event indexes) on a DB that already has
  * snapshot rows: migrate to V15, insert rows, then migrate to the latest version.
  * The golden tests run on the partitioned table too, which shows the numbers did not change.
  */
@@ -37,7 +37,7 @@ class SnapshotPartitionMigrationTest {
         flyway("15").migrate();
         jdbc = new JdbcTemplate(new DriverManagerDataSource(
                 POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword()));
-        // Rows written by the jobs before V16: one in August, one in September, one far outside.
+        // Rows written by the jobs before V17: one in August, one in September, one far outside.
         for (String day : List.of("2026-08-24", "2026-09-10", "2030-01-01")) {
             jdbc.update("""
                     INSERT INTO rpt.vehicle_daily_snapshot (snapshot_date, vehicle_id, country_code, owning_tenant_id,
@@ -50,7 +50,7 @@ class SnapshotPartitionMigrationTest {
     }
 
     @Test
-    @DisplayName("rows written before V16 are all still there after it")
+    @DisplayName("rows written before V17 are all still there after it")
     void existingRowsAreKept() {
         assertEquals(List.of("2026-08-24", "2026-09-10", "2030-01-01"), jdbc.queryForList(
                 "SELECT CAST(snapshot_date AS text) FROM rpt.vehicle_daily_snapshot ORDER BY snapshot_date", String.class));
@@ -93,7 +93,7 @@ class SnapshotPartitionMigrationTest {
     }
 
     @Test
-    @DisplayName("V7/V11 indexes are back on the partitioned table; V17 indexes exist on ingest_event")
+    @DisplayName("V7/V11 indexes are back on the partitioned table; V18 indexes exist on ingest_event")
     void indexesExist() {
         List<String> snapshotIndexes = jdbc.queryForList(
                 "SELECT indexname FROM pg_indexes WHERE schemaname = 'rpt' AND tablename = 'vehicle_daily_snapshot' "

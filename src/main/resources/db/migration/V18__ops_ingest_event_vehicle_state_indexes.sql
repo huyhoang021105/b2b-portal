@@ -1,6 +1,6 @@
--- V17__ops_ingest_event_vehicle_state_indexes.sql
+-- V18__ops_ingest_event_vehicle_state_indexes.sql
 -- Two indexes on ops.ingest_event (owned by J2) for the J1 vehicle snapshot job (decision 008,
--- Phase 6). Kept in its own migration so J2 can review it apart from the J1 table changes (V16).
+-- Phase 6). Kept in its own migration so J2 can review it apart from the J1 table changes (V17).
 -- Evidence: docs/explain-w3-j1.md (EXPLAIN (ANALYZE, BUFFERS) before/after, bench/explain/).
 
 -- 1. Partial + expression index for the snapshot read (PostgresVehicleStateSourceAdapter):
