@@ -1,6 +1,6 @@
 # EXPLAIN tuần 3 (J1): partition snapshot xe và index cho job snapshot
 
-- **Migration:** V17 (partition `rpt.vehicle_daily_snapshot` theo tháng), V18 (2 index trên `ops.ingest_event`)
+- **Migration:** V17 (partition `rpt.vehicle_daily_snapshot` theo tháng), V18 (BRIN trên `ops.ingest_event.occurred_at`)
 - **Quyết định:** decision 008 D3, Phase 6
 - **Cách đo:** `bench/explain/run_w3_explain.sh`. Script dựng DB riêng `b2b_explain_w3` trong container Postgres của compose, không đụng dữ liệu dev.
 
@@ -34,19 +34,19 @@ Kết quả đầy đủ nằm ở `bench/explain/out/w3-before.txt` và `w3-aft
 | `occurred_at_correlation` | 1,000 | 1,000 | Dữ liệu bench ghi theo thứ tự thời gian |
 
 **Kết luận theo số đo:**
-- **BRIN (V18b) có hiệu quả rõ:** lọc bản tin theo 1 ngày nhanh hơn khoảng 50 lần, số trang phải đọc từ đĩa gần như về 0.
+- **BRIN (V18) có hiệu quả rõ:** lọc bản tin theo 1 ngày nhanh hơn khoảng 50 lần, số trang phải đọc từ đĩa gần như về 0.
 - **Partition (V17) giữ nguyên tốc độ đọc 1 ngày** (38 → 41 ms, 24 → 23 ms): các query vốn đã có index `(snapshot_date, status)` nên không chậm. Lợi ích đo được là **pruning** (plan chỉ chạm partition tháng 9); lợi ích chính là vận hành: tháng cũ detach/lưu trữ được mà không phải `DELETE` hàng triệu dòng.
-- **Index partial + expression (V18a) không được planner dùng.** Điều kiện `occurred_at < D+1` khớp phần lớn bản tin xe (700k dòng), nên đọc theo thứ tự index (truy cập ngẫu nhiên) đắt hơn đọc tuần tự rồi sort. `snapshot_read` không nhanh hơn (5,6 → 6,0 s). Kỳ vọng ở mục 3 dưới đây **không đúng** với dữ liệu này.
+- **Index partial + expression (đo trong bench) không được planner dùng.** Điều kiện `occurred_at < D+1` khớp phần lớn bản tin xe (700k dòng), nên đọc theo thứ tự index (truy cập ngẫu nhiên) đắt hơn đọc tuần tự rồi sort. `snapshot_read` không nhanh hơn (5,6 → 6,0 s). Kỳ vọng ở mục 3 dưới đây **không đúng** với dữ liệu này. Vì vậy index này đã được **bỏ khỏi V18**.
 - Lần đo đầu (chỉ `ANALYZE`, chưa `VACUUM`) cho partition chậm hơn 2–10 lần. Lý do là các dòng vừa chép sang chưa có visibility map, không dùng được Index Only Scan. Đã sửa script; khi chạy V17 trên DB thật nên `VACUUM ANALYZE rpt.vehicle_daily_snapshot` ngay sau đó.
 
 ## 3. Đọc kết quả thế nào
 
-**V18a, `idx_ingest_event_vehicle_state_last`** (partial + expression):
+**`idx_ingest_event_vehicle_state_last`** (partial + expression, **đã bỏ khỏi V18 sau khi đo**):
 - Khoá index trùng đúng `ORDER BY` của câu `DISTINCT ON` (`vehicle_id`, `occurred_at DESC`, `event_id DESC`), nên các dòng đi ra đã sắp xếp sẵn. Kỳ vọng ban đầu: plan **sau** không còn `Sort`, thay bằng `Index Scan using idx_ingest_event_vehicle_state_last`. **Thực tế đo được (mục 2): planner không dùng index này** vì query đọc phần lớn bảng; xem kết luận ở mục 2.
 - Chỉ index dòng `vehicle.state.changed`, nên 1,5 triệu dòng telemetry không làm index to ra.
 - **Giá phải trả:** mọi INSERT bản tin xe phải cập nhật thêm index này. Ngoài ra DB từ chối bản tin xe có `vehicle_id` không phải số, vì biểu thức được tính ngay lúc ghi. Contract vốn coi bản tin như vậy là lỗi (decision 007).
 
-**V18b, `idx_ingest_event_occurred_at_brin`:**
+**V18, `idx_ingest_event_occurred_at_brin`:**
 - BRIN chỉ lưu min/max `occurred_at` cho mỗi 128 block, nên rất nhỏ (vài chục KB so với hàng chục MB của B-tree).
 - Nó chỉ lọc được khi dòng nằm trên đĩa gần theo thứ tự thời gian, tức là `correlation` gần 1. Bench ghi theo thứ tự nên kỳ vọng `events_one_day` dùng `Bitmap Index Scan on idx_ingest_event_occurred_at_brin`.
 - **Giới hạn cần nói rõ:** client demo (`client_generator.py --mode push`) **xáo trộn** bản tin trước khi gửi, nên trên dữ liệu demo `correlation` gần 0 và planner sẽ (đúng) không dùng BRIN. Kiểm bằng câu `occurred_at_correlation` trên DB demo.

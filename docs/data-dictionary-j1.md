@@ -204,4 +204,4 @@
 - **Chạy lại một ngày cũ** không tự tính lại các ngày sau (các cột so với D-1/D-7 của ngày sau vẫn dùng dữ liệu cũ). Muốn đúng thì chạy lại từ D tới hết khoảng. Tự động tính lại là phần backfill tuần 4.
 - **Tenant đổi path** sau khi đã có bản tin mang path cũ: build lại ngày cũ FAILED, vì `dim_tenant` là SCD 1. Sửa triệt để cần dim có lịch sử (SCD 2) hoặc bản tin mang `tenant_id`. Để tuần 4.
 - **Partition sau 12/2027** chưa có (rơi vào `_default`). Tạo trước partition hằng tháng là việc tuần 4.
-- **Việc của J2** (đã báo trong MR): V18 thêm index lên `ops.ingest_event` của J2; runner (`jobs`) chưa chạy các job telemetry nên dashboard telemetry trên compose còn trống.
+- **Việc của J2** (đã báo trong MR): V18 thêm BRIN lên `ops.ingest_event` của J2; ingest chưa kiểm tra payload theo decision 007 §6 (J2 đã nhận làm).
