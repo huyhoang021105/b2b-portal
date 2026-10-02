@@ -1,11 +1,13 @@
 package com.company.report.fleet.application.usecase;
 
+import com.company.report.fleet.application.port.BuildVehicleDailySnapshotUseCase;
 import com.company.report.fleet.application.port.VehicleSnapshotRepositoryPort;
 import com.company.report.fleet.application.port.VehicleStateSourcePort;
 import com.company.report.fleet.domain.SnapshotDiff;
 import com.company.report.fleet.domain.VehicleDailySnapshot;
 import com.company.report.shared.application.DailyJobPreconditions;
 import com.company.report.shared.application.JobExecution;
+import com.company.report.shared.application.JobNames;
 import com.company.report.shared.application.port.JobRunHistory;
 import com.company.report.shared.application.port.JobRunRecorder;
 
@@ -21,9 +23,9 @@ import java.util.Objects;
  * silently give wrong is_new / unassigned_days. Re-running a day replaces it; later days are not
  * recomputed (backfill is week 4).
  */
-public class BuildVehicleDailySnapshotService {
+public class BuildVehicleDailySnapshotService implements BuildVehicleDailySnapshotUseCase {
 
-    public static final String JOB_NAME = "fleet_vehicle_snapshot";
+    public static final String JOB_NAME = JobNames.FLEET_VEHICLE_SNAPSHOT;
 
     private final VehicleStateSourcePort stateSource;
     private final VehicleSnapshotRepositoryPort snapshots;
@@ -39,6 +41,7 @@ public class BuildVehicleDailySnapshotService {
     }
 
     /** @return number of snapshot rows written for {@code day} */
+    @Override
     public int build(LocalDate day) {
         Objects.requireNonNull(day, "day must not be null");
         return JobExecution.run(jobRunRecorder, JOB_NAME, day, runId -> {

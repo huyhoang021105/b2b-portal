@@ -14,6 +14,8 @@ import com.company.report.identityreport.application.usecase.DimTenantRefreshSer
 import com.company.report.shared.adapter.out.PostgresJobRunHistoryAdapter;
 import com.company.report.shared.application.port.JobRunHistory;
 import com.company.report.shared.application.port.JobRunRecorder;
+import com.company.report.telemetry.application.port.BuildTelemetryDailyRollupUseCase;
+import com.company.report.telemetry.application.port.BuildTelemetryDailySnapshotUseCase;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -66,15 +68,19 @@ public class JobsConfiguration {
         return new BuildUserDailySnapshotService(new PostgresUserDailySnapshotWriterAdapter(jdbc), recorder);
     }
 
+    // The two telemetry use cases are J2's beans from BeanConfiguration (decision 006 section 5.2).
     @Bean
     public DailyJobsRunner dailyJobsRunner(@Value("${jobs.run.from}") String from,
                                            @Value("${jobs.run.to:${jobs.run.from}}") String to,
                                            DimTenantRefreshService dimTenantRefresh,
                                            BuildVehicleDailySnapshotService vehicleSnapshot,
                                            BuildFleetDailyRollupService fleetRollup,
+                                           BuildTelemetryDailySnapshotUseCase telemetrySnapshot,
+                                           BuildTelemetryDailyRollupUseCase telemetryRollup,
                                            BuildOrgDailySnapshotService orgSnapshot,
                                            BuildUserDailySnapshotService userSnapshot) {
-        return new DailyJobsRunner(LocalDate.parse(from), LocalDate.parse(to),
-                dimTenantRefresh, vehicleSnapshot, fleetRollup, orgSnapshot, userSnapshot);
+        return new DailyJobsRunner(LocalDate.parse(from), LocalDate.parse(to), new DailyJobsRunner.Jobs(
+                dimTenantRefresh, vehicleSnapshot, fleetRollup, telemetrySnapshot, telemetryRollup,
+                orgSnapshot, userSnapshot));
     }
 }

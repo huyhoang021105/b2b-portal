@@ -1,0 +1,116 @@
+### snapshot_read      (job fleet_vehicle_snapshot, D = 2026-09-10, 100k vehicles)
+                                                                                                 QUERY PLAN                                                                                                 
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Nested Loop Left Join  (cost=129503.48..155922.01 rows=3301 width=227) (actual time=2220.457..5841.154 rows=100000 loops=1)
+   Buffers: shared hit=880026 read=50960 written=12295, temp read=50767 written=50827
+   ->  Nested Loop Left Join  (cost=129503.33..155226.58 rows=3301 width=257) (actual time=2220.346..5752.952 rows=100000 loops=1)
+         Buffers: shared hit=700025 read=50959 written=12295, temp read=50767 written=50827
+         ->  Nested Loop Left Join  (cost=129503.18..154617.94 rows=3301 width=225) (actual time=2220.335..5723.366 rows=100000 loops=1)
+               Buffers: shared hit=700025 read=50959 written=12295, temp read=50767 written=50827
+               ->  Nested Loop Left Join  (cost=129495.85..130347.34 rows=3301 width=190) (actual time=2219.858..2860.032 rows=100000 loops=1)
+                     Buffers: shared hit=300028 read=50953 written=12295, temp read=50767 written=50827
+                     ->  Subquery Scan on l  (cost=129495.71..129766.42 rows=3301 width=179) (actual time=2218.960..2437.777 rows=100000 loops=1)
+                           Filter: (((l.payload ->> 'deleted_at'::text) IS NULL) OR (((l.payload ->> 'deleted_at'::text))::timestamp with time zone >= '2026-09-09 17:00:00+00'::timestamp with time zone))
+                           Buffers: shared hit=16 read=50944 written=12295, temp read=50767 written=50827
+                           ->  Unique  (cost=129495.71..129545.83 rows=9804 width=203) (actual time=2218.916..2425.918 rows=100000 loops=1)
+                                 Buffers: shared hit=16 read=50944 written=12295, temp read=50767 written=50827
+                                 ->  Sort  (cost=129495.71..129520.77 rows=10025 width=203) (actual time=2218.913..2391.331 rows=700000 loops=1)
+                                       Sort Key: (((e.payload ->> 'vehicle_id'::text))::bigint), e.occurred_at DESC, e.event_id DESC
+                                       Sort Method: external merge  Disk: 203104kB
+                                       Buffers: shared hit=16 read=50944 written=12295, temp read=50767 written=50827
+                                       ->  Bitmap Heap Scan on ingest_event e  (cost=35.08..128829.48 rows=10025 width=203) (actual time=68.251..1255.064 rows=700000 loops=1)
+                                             Recheck Cond: (occurred_at < '2026-09-10 17:00:00+00'::timestamp with time zone)
+                                             Rows Removed by Index Recheck: 2463
+                                             Filter: (((event_type)::text = 'vehicle.state.changed'::text) AND ((payload ->> 'status'::text) = ANY ('{OPERATIONAL,MAINTENANCE,RETIRED}'::text[])))
+                                             Rows Removed by Filter: 900000
+                                             Heap Blocks: lossy=50944
+                                             Buffers: shared hit=7 read=50944 written=12295
+                                             ->  Bitmap Index Scan on idx_ingest_event_occurred_at_brin  (cost=0.00..32.58 rows=1593824 width=0) (actual time=2.667..2.667 rows=509440 loops=1)
+                                                   Index Cond: (occurred_at < '2026-09-10 17:00:00+00'::timestamp with time zone)
+                                                   Buffers: shared hit=7
+                     ->  Index Scan using idx_dim_tenant_path_gist on dim_tenant t  (cost=0.14..0.17 rows=1 width=46) (actual time=0.004..0.004 rows=1 loops=100000)
+                           Index Cond: (tenant_path = l.tenant_path)
+                           Buffers: shared hit=300012 read=9
+               ->  Limit  (cost=7.33..7.33 rows=1 width=39) (actual time=0.028..0.028 rows=1 loops=100000)
+                     Buffers: shared hit=399997 read=6
+                     ->  Sort  (cost=7.33..7.33 rows=2 width=39) (actual time=0.028..0.028 rows=1 loops=100000)
+                           Sort Key: (nlevel(b.tenant_path)) DESC
+                           Sort Method: quicksort  Memory: 25kB
+                           Buffers: shared hit=399997 read=6
+                           ->  Seq Scan on dim_tenant b  (cost=0.00..7.32 rows=2 width=39) (actual time=0.015..0.027 rows=1 loops=100000)
+                                 Filter: ((l.tenant_path <@ tenant_path) AND (org_unit_type = 'BRANCH'::text))
+                                 Rows Removed by Filter: 220
+                                 Buffers: shared hit=399997 read=3
+         ->  Index Scan using organization_pkey on organization o  (cost=0.15..0.18 rows=1 width=40) (actual time=0.000..0.000 rows=0 loops=100000)
+               Index Cond: (id = ((l.payload ->> 'organization_id'::text))::bigint)
+   ->  Index Scan using driver_pkey on driver d  (cost=0.15..0.18 rows=1 width=40) (actual time=0.000..0.000 rows=0 loops=100000)
+         Index Cond: (id = ((l.payload ->> 'driver_id'::text))::bigint)
+         Buffers: shared hit=180001 read=1
+ Planning:
+   Buffers: shared hit=870 read=26
+ Planning Time: 15.059 ms
+ JIT:
+   Functions: 32
+   Options: Inlining false, Optimization false, Expressions true, Deforming true
+   Timing: Generation 5.547 ms, Inlining 0.000 ms, Optimization 8.808 ms, Emission 56.631 ms, Total 70.986 ms
+ Execution Time: 5957.230 ms
+(53 rows)
+
+### snapshot_one_day   (rpt.vehicle_daily_snapshot, D = 2026-09-10: partition pruning)
+                                                                                    QUERY PLAN                                                                                     
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Aggregate  (cost=46531.66..46531.67 rows=1 width=16) (actual time=40.730..40.731 rows=1 loops=1)
+   Buffers: shared read=2067
+   ->  Bitmap Heap Scan on vehicle_daily_snapshot_y2026m09 vehicle_daily_snapshot  (cost=1165.89..46012.01 rows=103930 width=1) (actual time=1.991..36.371 rows=98969 loops=1)
+         Recheck Cond: (snapshot_date = '2026-09-10'::date)
+         Heap Blocks: exact=1980
+         Buffers: shared read=2067
+         ->  Bitmap Index Scan on vehicle_daily_snapshot_y2026m09_snapshot_date_status_idx  (cost=0.00..1139.90 rows=103930 width=0) (actual time=1.724..1.725 rows=98969 loops=1)
+               Index Cond: (snapshot_date = '2026-09-10'::date)
+               Buffers: shared read=87
+ Planning:
+   Buffers: shared hit=135 read=74 dirtied=3
+ Planning Time: 4.340 ms
+ Execution Time: 40.831 ms
+(13 rows)
+
+### snapshot_d_d1_d7   (the three days read by fleet_daily_rollup for D = 2026-09-10)
+                                                                                                                QUERY PLAN                                                                                                                
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Aggregate  (cost=6808.44..6808.45 rows=1 width=8) (actual time=23.250..23.251 rows=1 loops=1)
+   Buffers: shared hit=90 read=174
+   ->  Index Only Scan using vehicle_daily_snapshot_y2026m09_snapshot_date_status_idx on vehicle_daily_snapshot_y2026m09 vehicle_daily_snapshot  (cost=0.43..6077.05 rows=292558 width=0) (actual time=0.150..13.884 rows=296907 loops=1)
+         Index Cond: (snapshot_date = ANY ('{2026-09-10,2026-09-09,2026-09-03}'::date[]))
+         Heap Fetches: 0
+         Buffers: shared hit=90 read=174
+ Planning:
+   Buffers: shared hit=26 read=3
+ Planning Time: 0.341 ms
+ Execution Time: 23.277 ms
+(10 rows)
+
+### events_one_day     (ops.ingest_event, all types, one day: BRIN candidate)
+                                                                               QUERY PLAN                                                                               
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Aggregate  (cost=86104.55..86104.56 rows=1 width=8) (actual time=12.590..12.591 rows=1 loops=1)
+   Buffers: shared hit=4227 read=4
+   ->  Bitmap Heap Scan on ingest_event  (cost=40.89..85902.01 rows=81019 width=0) (actual time=0.584..9.999 rows=83333 loops=1)
+         Recheck Cond: ((occurred_at >= '2026-09-09 17:00:00+00'::timestamp with time zone) AND (occurred_at < '2026-09-10 17:00:00+00'::timestamp with time zone))
+         Rows Removed by Index Recheck: 51965
+         Heap Blocks: lossy=4224
+         Buffers: shared hit=4227 read=4
+         ->  Bitmap Index Scan on idx_ingest_event_occurred_at_brin  (cost=0.00..20.64 rows=81111 width=0) (actual time=0.306..0.306 rows=42240 loops=1)
+               Index Cond: ((occurred_at >= '2026-09-09 17:00:00+00'::timestamp with time zone) AND (occurred_at < '2026-09-10 17:00:00+00'::timestamp with time zone))
+               Buffers: shared hit=3 read=4
+ Planning:
+   Buffers: shared hit=12 read=1
+ Planning Time: 0.197 ms
+ Execution Time: 12.622 ms
+(14 rows)
+
+### occurred_at_correlation (1 = rows on disk in time order, 0 = shuffled)
+   attname   | correlation 
+-------------+-------------
+ occurred_at |       1.000
+(1 row)
+

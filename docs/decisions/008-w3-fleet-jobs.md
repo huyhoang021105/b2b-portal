@@ -75,9 +75,17 @@ Tuần 3 J1 phải viết các job biến dữ liệu mock (bản tin xe và b�
 
 ## Partition và index (Phase 6)
 
-- **V17:** `rpt.vehicle_daily_snapshot` partition theo tháng (2026-08 → 2027-12, cộng `DEFAULT`). Dữ liệu có sẵn được **chép sang bảng mới** trong cùng transaction (không cần bảng rỗng như V7/V9). Cột, ràng buộc và index giữ nguyên V7 + V11. Tạo trước partition các tháng sau là việc tuần 4.
-- **V18** (bảng của J2, migration riêng để J2 review): index partial + expression cho câu `DISTINCT ON` của job snapshot, và BRIN trên `occurred_at`. Sau V18, DB từ chối bản tin xe có `vehicle_id` không phải số.
+- **V17:** `rpt.vehicle_daily_snapshot` partition theo tháng (2026-08 → 2027-12, cộng `DEFAULT`). Dữ liệu có sẵn được **chép sang bảng mới** trong cùng transaction (không cần bảng rỗng như V7/V9). Cột, ràng buộc và index giữ nguyên V7 + V11. Tạo trước partition các tháng sau là việc tuần 4. **Bẫy:** khi `DEFAULT` đã có dòng của một tháng thì không tạo được partition cho tháng đó nữa, phải detach `DEFAULT`, chuyển dòng sang partition mới rồi attach lại; vì vậy phải tạo partition **trước** khi tháng bắt đầu.
+- **V18** (bảng của J2, migration riêng để J2 review): chỉ một **BRIN** trên `occurred_at`. Index partial + expression cho câu `DISTINCT ON` của job snapshot đã đo và **bỏ**: planner không dùng nó, và phép ép kiểu khi INSERT sẽ làm ingest trả 500 với `vehicle_id` không phải số.
 - Bằng chứng và cách đọc: `docs/explain-w3-j1.md`.
+
+## Sau khi ghép với develop (review cuối tuần 3)
+
+- **Runner** chạy cả job của J2, theo thứ tự decision 006 §5.2: snapshot xe → rollup fleet → snapshot telemetry → rollup telemetry → org → user. Job J2 được gọi với `runId = null` để tự ghi `job_run_log`.
+- **Service `jobs`** dùng lại image của `app` (`image: b2b-intern-app`), không build lần hai.
+- Mỗi job J1 có **interface use case** ở `application/port` (`BuildVehicleDailySnapshotUseCase`, …); runner phụ thuộc vào interface. Tên job nằm ở `shared.application.JobNames`, nên identityreport không còn import use case của fleet.
+- **Vì sao logic rollup/org/user nằm trong SQL ở adapter, không ở domain:** đây là phép đếm theo **tập** trên hàng nghìn dòng mỗi ngày (`INSERT … SELECT` một câu, chạy trong DB). Kéo từng dòng lên Java để đếm sẽ chậm và lặp lại logic join. Quy tắc nghiệp vụ được ghi ở decision này và khoá bằng golden test so từng dòng. Riêng phần so sánh với D-1 của snapshot xe (`SnapshotDiff`) là quy tắc trên từng xe, nên nằm ở domain và có unit test.
+- V18 không còn phụ thuộc vào việc ingest kiểm tra `vehicle_id`, nên merge được độc lập. Kiểm tra payload ở ingest (422, decision 007 §6) vẫn là việc J2 đã nhận.
 
 ## Dữ liệu mock và đáp án (Phase 2)
 

@@ -1,8 +1,10 @@
 package com.company.report.fleet.application.usecase;
 
+import com.company.report.fleet.application.port.BuildFleetDailyRollupUseCase;
 import com.company.report.fleet.application.port.FleetDailyRollupWriterPort;
 import com.company.report.shared.application.DailyJobPreconditions;
 import com.company.report.shared.application.JobExecution;
+import com.company.report.shared.application.JobNames;
 import com.company.report.shared.application.port.JobRunHistory;
 import com.company.report.shared.application.port.JobRunRecorder;
 
@@ -16,9 +18,9 @@ import java.util.Objects;
  * The vehicle snapshot of the same day must have succeeded first: rolling up a day that was never
  * built would store all-zero rows that look like "no vehicle that day".
  */
-public class BuildFleetDailyRollupService {
+public class BuildFleetDailyRollupService implements BuildFleetDailyRollupUseCase {
 
-    public static final String JOB_NAME = "fleet_daily_rollup";
+    public static final String JOB_NAME = JobNames.FLEET_DAILY_ROLLUP;
 
     private final FleetDailyRollupWriterPort writer;
     private final JobRunRecorder jobRunRecorder;
@@ -32,10 +34,11 @@ public class BuildFleetDailyRollupService {
     }
 
     /** @return number of rollup rows written (one per tenant node) */
+    @Override
     public int build(LocalDate day) {
         Objects.requireNonNull(day, "day must not be null");
         return JobExecution.run(jobRunRecorder, JOB_NAME, day, runId -> {
-            DailyJobPreconditions.requireBuilt(jobRunHistory, BuildVehicleDailySnapshotService.JOB_NAME, day,
+            DailyJobPreconditions.requireBuilt(jobRunHistory, JobNames.FLEET_VEHICLE_SNAPSHOT, day,
                     "vehicle snapshot");
             return writer.replaceDay(day, runId);
         });

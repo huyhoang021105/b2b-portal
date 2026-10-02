@@ -73,6 +73,9 @@ CREATE TABLE rpt.vehicle_daily_snapshot (
 -- One partition per month, 2026-08 (first reporting month) to 2027-12. Creating the following months
 -- ahead of time is a scheduled task for week 4. Anything outside (backfill before 2026-08, or a month
 -- not created yet) lands in DEFAULT, so no insert ever fails for lack of a partition.
+-- Trap for week 4: once DEFAULT holds rows of a month, CREATE TABLE ... PARTITION OF for that month
+-- fails (the DEFAULT partition constraint would be violated). Create months ahead of time, or detach
+-- DEFAULT, move those rows to the new partition, then attach DEFAULT again.
 DO $$
 DECLARE
     month_start DATE := DATE '2026-08-01';
