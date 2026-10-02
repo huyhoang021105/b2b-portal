@@ -8,7 +8,6 @@ import com.company.report.fleet.application.usecase.BuildVehicleDailySnapshotSer
 import com.company.report.identityreport.adapter.out.PostgresDimTenantRefreshAdapter;
 import com.company.report.identityreport.application.usecase.DimTenantRefreshService;
 import com.company.report.shared.adapter.out.PostgresJobRunHistoryAdapter;
-import com.company.report.shared.adapter.out.PostgresJobRunRecorder;
 import com.company.report.shared.application.port.JobRunHistory;
 import com.company.report.shared.application.port.JobRunRecorder;
 import org.springframework.beans.factory.annotation.Value;
@@ -23,15 +22,11 @@ import java.time.LocalDate;
  * Job beans, active only in "run the jobs once" mode (decision 008 D5), e.g. the compose service
  * {@code jobs} with JOBS_RUN_FROM / JOBS_RUN_TO (env vars bind to jobs.run.from / jobs.run.to).
  * The API process never sets them, so it needs no job bean and no DataSource-free fallback.
+ * The {@link JobRunRecorder} itself comes from {@link BeanConfiguration} (shared with the J2 jobs).
  */
 @Configuration
 @ConditionalOnProperty(prefix = "jobs.run", name = "from")
 public class JobsConfiguration {
-
-    @Bean
-    public JobRunRecorder jobRunRecorder(JdbcTemplate jdbc) {
-        return new PostgresJobRunRecorder(jdbc);
-    }
 
     @Bean
     public JobRunHistory jobRunHistory(JdbcTemplate jdbc) {
