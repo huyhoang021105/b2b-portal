@@ -1,9 +1,12 @@
 package com.company.report.errorcase.adapter.in;
 
 import com.company.report.errorcase.domain.ErrorCase;
+import com.fasterxml.jackson.databind.PropertyNamingStrategies;
+import com.fasterxml.jackson.databind.annotation.JsonNaming;
 
 import java.time.Instant;
 
+@JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
 public record ErrorCaseResponse(
         String id,
         String fingerprint,
