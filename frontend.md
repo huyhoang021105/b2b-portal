@@ -1,7 +1,7 @@
 # B2B Web Portal — Thiết kế frontend và phối hợp J1/J2
 
 > **Cập nhật 06/10/2026 — Đề xuất đã dừng:** Theo yêu cầu Mentor, dùng Grafana sẵn có; không xây giao diện riêng trong Tuần 4. Nội dung bên dưới được giữ làm lịch sử đề xuất, không phải nhiệm vụ hay tiêu chí nghiệm thu hiện hành, cũng không mặc định chuyển sang Tuần 5.
-> **Kế hoạch hiện hành:** [plan-w4.md](docs/plan-w4.md) chốt nhiệm vụ backend theo sổ tay J1/J2 và cách demo bằng Grafana. Các lịch UI, PR frontend và T13–T14 trong đề xuất cũ bên dưới không còn áp dụng.
+> **Kế hoạch hiện hành:** [plan-w4.md](docs/plan-w4.md) chốt nhiệm vụ backend J1/J2 và cách demo bằng Grafana. Các lịch UI, PR frontend và T13–T14 trong đề xuất cũ bên dưới không còn áp dụng.
 
 ## 1. Phạm vi Tuần 4 và phần mở rộng
 
@@ -114,7 +114,7 @@ Checklist J1 review: Fleet DTO/query; chọn đúng scope và tránh đếm cha/
 
 ## 7. Chia PR và tài liệu GitLab
 
-- Chia nhóm PR theo scaffold/API client/proxy, Fleet, Telemetry, Error Cases/trạng thái và hướng dẫn/demo. Mỗi PR build được và có kiểm chứng phù hợp; tổng additions + deletions ≤400 dòng, tính cả test/config/docs/lockfile theo [quy định repo](chung/01-tong-quan-va-cach-lam-viec.md). Không cam kết số LOC trước khi có diff.
+- Chia nhóm PR theo scaffold/API client/proxy, Fleet, Telemetry, Error Cases/trạng thái và hướng dẫn/demo. Mỗi PR build được và có kiểm chứng phù hợp; tổng additions + deletions ≤400 dòng, tính cả test/config/docs/lockfile theo quy định repo. Không cam kết số LOC trước khi có diff.
 - Làm trên feature branch; MR có đủ Làm gì / Vì sao / Test thế nào / Còn chưa chắc / Notes dùng AI; J1 review trước Mentor. Khi DTO thay đổi, backend và frontend phải chốt cách triển khai tương thích trong MR.
 - Đưa `frontend.md` và `docs/plan-w4.md` lên GitLab để J1 theo dõi contract và lịch. Link hai tài liệu trong MR, ghi rõ baseline và phần dự kiến; chưa đánh dấu approved/done khi chưa có bằng chứng. Chia MR nếu tổng diff vượt 400 dòng.
 

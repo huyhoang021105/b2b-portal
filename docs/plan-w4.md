@@ -6,13 +6,11 @@
 
 **Chốt phạm vi theo Mentor (06/10):** Dùng Grafana sẵn có để xem báo cáo và demo. Bỏ toàn bộ đầu việc xây Web Portal, React/Vite, API client/proxy, build frontend và nghiệm thu UI riêng. `frontend.md` được lưu như đề xuất cũ, không phải đầu việc Tuần 4 hoặc cam kết Tuần 5.
 
-**Căn cứ đã đối chiếu:** Mục **Tuần 4** trong `task-tracking/so-tay-j2.md` và `task-tracking/so-tay-j1.md`, cùng `chung/01`, `chung/02`, `chung/03`, `chung/06`, tại commit `7db2a22` của nhánh `feature/j2/w4-pipeline-idempotency-and-lifecycle`. Các file này có trên nhánh đó, chưa nằm trong checkout hiện tại. Có thể đọc lại bằng `git show 7db2a22:task-tracking/so-tay-j2.md` (đổi sang đường dẫn J1/chung tương ứng).
-
-Các giá trị lease, retry, lịch làm việc và cách tổ chức triển khai bên dưới là **phương án kỹ thuật/fixture**. Không bổ sung feature ngoài sổ tay vào DoD; Grafana phục vụ trình bày kết quả theo yêu cầu Mentor.
+Các giá trị lease, retry, lịch làm việc và cách tổ chức triển khai bên dưới là **phương án kỹ thuật/fixture**. DoD tập trung vào các nhiệm vụ cốt lõi; Grafana phục vụ trình bày kết quả theo yêu cầu Mentor.
 
 ## 1. Mục tiêu và hiện trạng
 
-### 1.1. Kết quả cốt lõi theo sổ tay
+### 1.1. Kết quả cốt lõi
 
 1. Trên PostgreSQL thật, chạy cùng job **3 lần tổng cộng** trên cùng tập nguồn, ngày nghiệp vụ và cấu hình: tập khóa grain, số dòng và các giá trị nghiệp vụ không đổi; khớp ground truth.
 2. Hai container cùng trigger: chỉ một execution đi vào đoạn ghi được bảo vệ; scheduler, backfill và replay không ghi chồng lên các bảng phụ thuộc.
@@ -24,7 +22,7 @@ Các giá trị lease, retry, lịch làm việc và cách tổ chức triển k
 
 **Cách trình bày kết quả:** Demo bằng ba dashboard Grafana hiện có: Fleet Overview, Telemetry & Battery Health, Operations Error & Action List. Số liệu khớp SQL của đúng ngày/scope; chứng minh replay, correction muộn và lifecycle bằng test, query, API vận hành và log/audit.
 
-| Yêu cầu sổ tay | Phần triển khai/nghiệm thu trong plan |
+| Yêu cầu | Phần triển khai/nghiệm thu trong plan |
 |---|---|
 | Chạy job 3 lần không đổi; chọn cơ chế và nêu lý do | Mục 1.2, T1 và decision idempotency |
 | ShedLock 2 instance chỉ 1 chạy; giải thích lease | Mục 2.1–2.2, T2 |
@@ -48,7 +46,7 @@ Các giá trị lease, retry, lịch làm việc và cách tổ chức triển k
 | Backfill | `DailyJobsRunner` chạy dải ngày theo thứ tự, dừng khi lỗi. | API nội bộ có quyền, audit, kiểm tra D−1, resume và phạm vi cascade. |
 | Benchmark/client | Đã có retry cùng event ID/payload, backoff/jitter, manifest/digest và aggregator đối soát tập ID; duplicate ACK được tách riêng. | Hoàn thiện drain/recovery; chạy steady-state và outage thật; lưu bằng chứng DB và kết quả B1. |
 | Kiểm thử liên track | Có `FleetTelemetryReconciliationTest` chạy DB thật; `CrossReconciliationIntegrationTest` đối chiếu file ground truth. | Chạy lại sau replay/backfill/recovery; không dùng test đọc JSON để thay test kết quả thực trong DB. |
-| Test/CI | Đã có unit, ArchUnit và test PostgreSQL; chưa có gate JaCoCo. | CI phải chạy test liên quan và giữ report; không bắt buộc thêm gate coverage 80% vì sổ tay không quy định. |
+| Test/CI | Đã có unit, ArchUnit và test PostgreSQL; chưa có gate JaCoCo. | CI phải chạy test liên quan và giữ report; coverage report là tùy chọn sau khi các nhiệm vụ cốt lõi đạt. |
 | Grafana | Đã có `fleet_overview.json`, `telemetry_battery_health.json`, `ops_error_action_list.json`. Query còn dùng scope `vn`, ngày mới nhất hoặc cửa sổ 24 giờ. | Kiểm tra query/đơn vị/null; chọn đúng ngày/scope demo và đối soát DB; cập nhật query ca đang mở theo lifecycle. |
 
 **Quy tắc idempotency:** So sánh theo grain và các cột nghiệp vụ. Metadata thực thi như `job_run_id`, `updated_at`, số lần chạy trong `job_run_log` có thể đổi; revision lịch sử bất biến giữ cả lineage gốc. Upsert ghi metric đã tính lại, không cộng dồn p50/p95/p99 hoặc count cũ. Chưa khẳng định cơ chế nào nhanh hơn khi chưa đo. J1 tiếp tục DELETE + INSERT trong transaction; không đổi sang upsert chỉ để đồng nhất.
@@ -92,7 +90,7 @@ Nguồn hành vi khóa: [ShedLock README](https://github.com/lukas-krecan/ShedLo
 - Lệnh dự kiến sau khi file được triển khai: `docker compose -p b2b-w4-test -f compose.w4-test.yml up -d --build --scale app=2`. Kiểm tra config đã render và xác nhận có 2 container trước khi test. Không giả định file override tự xóa được `container_name`/port của compose gốc.
 - Lưu container ID, owner lock, trigger timestamp và số execution vào artifact. Trong test tranh khóa, giữ execution đầu trong đoạn được khóa cho tới khi replica thứ hai thử lấy; không dựa vào hai lệnh gọi tuần tự.
 - Kill batch container của stack test khi có marker đã ghi khoảng 40% trong **transaction chưa commit**. Xác minh ngày/step đang ghi rollback về dữ liệu trước đó. Các ngày/step đã commit được giữ lại; không cam kết rollback cả pipeline nhiều ngày.
-- Bắt buộc kill container ingest khi client đang gửi, restart và đối soát mất 0/trùng 0. Ghi rõ topology để biết client còn endpoint khỏe hay thực sự gặp outage. Kịch bản tắt toàn bộ endpoint là kiểm chứng bổ sung nếu còn thời gian, không mở rộng mốc sổ tay thành yêu cầu triển khai HA.
+- Bắt buộc kill container ingest khi client đang gửi, restart và đối soát mất 0/trùng 0. Ghi rõ topology để biết client còn endpoint khỏe hay thực sự gặp outage. Kịch bản tắt toàn bộ endpoint là kiểm chứng bổ sung nếu còn thời gian, không mở rộng phạm vi thành yêu cầu triển khai HA.
 
 ### 2.3. Contract telemetry muộn và revision
 
@@ -106,12 +104,12 @@ Nguồn hành vi khóa: [ShedLock README](https://github.com/lukas-krecan/ShedLo
 
 ### 2.4. Error case, quyền cập nhật và SLA
 
-- API cập nhật theo sổ tay: `PATCH /error-cases/{id}`; GET hiện có `/reports/error-cases` giữ để đọc báo cáo. Body PATCH gồm `status`, `assignee_user_id`, `resolution_note`; actor lấy từ principal đã xác thực, không tin `actor_id` gửi từ client.
+- API cập nhật: `PATCH /error-cases/{id}`; GET hiện có `/reports/error-cases` giữ để đọc báo cáo. Body PATCH gồm `status`, `assignee_user_id`, `resolution_note`; actor lấy từ principal đã xác thực, không tin `actor_id` gửi từ client.
 - Phạm vi Tuần 4 là **API vận hành nội bộ**. Dùng credential riêng từ env/secret cho quyền `ERROR_CASE_WRITE` và `BACKFILL`; server ánh xạ credential → principal/capability. Header chỉ là nơi mang credential, không phải bằng chứng quyền. Thiếu/sai credential trả `401`, không đủ capability trả `403`; config thiếu thì đóng quyền ghi. Không hard-code hoặc log token; credential vận hành chỉ dùng trong script/CLI có kiểm soát. SSO/RBAC khách hàng để roadmap riêng.
 - Chốt transition matrix trong decision: `NEW → ACKNOWLEDGED/IN_PROGRESS/RESOLVED/WONT_FIX`; `ACKNOWLEDGED → IN_PROGRESS/RESOLVED/WONT_FIX`; `IN_PROGRESS → RESOLVED/WONT_FIX`; `REOPENED → ACKNOWLEDGED/IN_PROGRESS/RESOLVED/WONT_FIX`. `RESOLVED/WONT_FIX → REOPENED` chỉ do sự kiện mới hợp lệ. Trạng thái giống hiện tại là no-op; thay assignee/note vẫn được audit nếu giá trị thay đổi. Transition không hợp lệ trả `409`.
 - Lock hàng/version khi cập nhật. Status, assignee/note và audit commit cùng transaction ở adapter; lỗi audit phải rollback status. Retry command có request ID ổn định không tạo audit trùng. Audit lưu actor, before/after, thời điểm, trace/request ID; nguồn business metadata được kiểm tra và che PII.
 - Bổ sung consumer cho `ops.error`: hiện `ErrorCaseDetector` chưa được gọi từ luồng ingest thực. Dấu đã xử lý `event_id` và cập nhật count/case nằm trong cùng transaction. Fingerprint dùng để gộp nguyên nhân, không thay thế dedup event. Replay không tăng count; sự kiện mới cùng fingerprint của ca đóng mới reopen, giữ count và lịch sử trước đó. Repository phải tìm được ca đóng cần reopen và bảo đảm không có hai ca mở cùng fingerprint.
-- Outbox theo sổ tay: trạng thái `FAILED` **chỉ tạo case khi `retry_count > retry_limit`**; trần lấy từ config. Test tại `limit−1`, `limit` đều chưa tạo case; `limit+1` tạo đúng một case, replay không tăng count. Chốt nghĩa của bộ đếm với adapter nguồn trong decision; không tự đổi sang `>=`. Retry thành công không tạo case; không áp dụng bộ lọc Outbox lên mọi `ops.error` source.
+- Outbox: trạng thái `FAILED` **chỉ tạo case khi `retry_count > retry_limit`**; trần lấy từ config. Test tại `limit−1`, `limit` đều chưa tạo case; `limit+1` tạo đúng một case, replay không tăng count. Chốt nghĩa của bộ đếm với adapter nguồn trong decision; không tự đổi sang `>=`. Retry thành công không tạo case; không áp dụng bộ lọc Outbox lên mọi `ops.error` source.
 - SLA P1/P2/P3 = 4/24/72 **giờ làm việc**, lấy từ config, timezone/lịch theo tenant. Fixture dùng T2–T6, 09:00–12:00 và 13:00–17:00, không có ngày nghỉ bổ sung; đây là lịch test, không mặc định là lịch doanh nghiệp. Lịch tenant thực phải cấu hình rõ; thiếu lịch thì lỗi cấu hình, không âm thầm cộng giờ liên tục.
 - `due_at` khởi tạo từ first occurrence; replay/occurrence trong ca đang mở không kéo dài hạn. Reopen bắt đầu SLA cycle mới theo thời điểm nhận sự kiện mới; audit giữ hạn cũ. Test qua giờ nghỉ, cuối tuần, timezone khác, concurrent update và reopen bảo toàn count.
 
@@ -129,7 +127,7 @@ Nguồn hành vi khóa: [ShedLock README](https://github.com/lukas-krecan/ShedLo
 
 - Client tạo manifest tập event ID dự kiến **E**, giữ nguyên ID và payload qua mọi attempt; retry lỗi mạng, timeout, `429`/`5xx` với exponential backoff + jitter và budget cấu hình. `4xx` không retry mù. ACK duplicate hợp lệ sau response bị mất được tính là đã giao event, không phải duplicate dữ liệu.
 - Đo tải 60 giây; sau cửa sổ phát tin có thời gian drain/recovery riêng để giao hết pending event (budget test dự kiến 120 giây). Ghi số event, số attempt, ACK unique, retry, pending và recovery time. Hết budget còn pending thì FAIL, không loại pending khỏi mẫu.
-- Sửa aggregator đối chiếu **tập ID**, không chỉ số dòng. Với tập DB **B** thuộc run: `lost = |E − B|`, `unexpected = |B − E|`, `duplicate_rows = row_count − distinct_id_count`. PASS khi cả ba bằng 0 và không còn event chưa xác nhận sau đối soát DB. ACK bị mất nhưng DB có đúng ID được xác nhận đã giao; phân biệt với event thật sự còn thiếu. Chỉ dùng throughput làm kết quả B1 hợp lệ khi mất 0/trùng 0 theo `chung/06`. Duplicate response không làm tăng `duplicate_rows`. Kiểm tra thêm ACK sau commit trong kịch bản response bị mất.
+- Sửa aggregator đối chiếu **tập ID**, không chỉ số dòng. Với tập DB **B** thuộc run: `lost = |E − B|`, `unexpected = |B − E|`, `duplicate_rows = row_count − distinct_id_count`. PASS khi cả ba bằng 0 và không còn event chưa xác nhận sau đối soát DB. ACK bị mất nhưng DB có đúng ID được xác nhận đã giao; phân biệt với event thật sự còn thiếu. Chỉ dùng throughput làm kết quả B1 hợp lệ khi mất 0/trùng 0. Duplicate response không làm tăng `duplicate_rows`. Kiểm tra thêm ACK sau commit trong kịch bản response bị mất.
 - Tách `steady_state` và `outage` trong `bench/result-w4.json`; lưu commit, máy, số client/replica, event mix, phát tin/drain time, thời điểm kill/restart, recovery time, throughput và p95. Phân biệt latency từng attempt với latency giao event từ lần đầu đến ACK; không dùng p95 steady-state thay p95 outage.
 - So sánh Tuần 2 chỉ khi cùng máy/tải/cấu hình; nếu khác, ghi giới hạn so sánh. Không cam kết p95 giảm khi chưa có thay đổi và phép đo chứng minh.
 - Stack benchmark tách khỏi golden dataset vì sự kiện bench có thể làm lệch snapshot/rollup. Lưu lệnh chạy, manifest/digest và kết quả đối soát để tái lập.
@@ -167,7 +165,7 @@ Mỗi mục dưới đây là **nhóm PR nhỏ**, không phải cam kết gói t
 
 ## 4. Lịch thực hiện và điều kiện chuyển bước
 
-Lịch triển khai dưới đây là mục tiêu, không phải bằng chứng hoàn thành. Theo `chung/01`: T3/T5 làm việc riêng với Mentor 30 phút, T4 review chéo 60 phút; T6 sáng demo 10 phút và kiểm tra 90 phút, chiều nhận điểm/chữa bài/chốt tuần sau 45 phút. Giờ cụ thể theo nhóm; không bổ sung đầu việc luyện offline vào plan này.
+Lịch triển khai dưới đây là mục tiêu, không phải bằng chứng hoàn thành. Lịch làm việc: T3/T5 làm việc riêng với Mentor 30 phút, T4 review chéo 60 phút; T6 sáng demo 10 phút và kiểm tra 90 phút, chiều nhận điểm/chữa bài/chốt tuần sau 45 phút. Giờ cụ thể theo nhóm; không bổ sung đầu việc luyện offline vào plan này.
 
 ```mermaid
 gantt
@@ -224,9 +222,9 @@ T1–T4 và T6–T12 kiểm chứng yêu cầu cốt lõi và các ranh giới d
 | T13 | Grafana Fleet/Telemetry/Operations đúng dữ liệu demo | Ba dashboard provision và đọc DB thật; Fleet/Telemetry cùng ngày/scope; request đúng khoảng giờ/timezone; tỷ lệ/null đúng; Action List loại cả hai trạng thái đóng. Lưu query đối soát, lệnh chạy và ảnh dashboard. |
 | T14 | Demo correction/lifecycle/backfill qua API, DB và Grafana | Correction của D nhận tại D+1 → rebuild D thành công → refresh dashboard đúng D/scope; KPI trước/sau khớp SQL và revision cũ bất biến theo T4–T5. PATCH lifecycle có audit/SLA; backfill có run log và kết quả đối soát. Lưu script, event/run ID, ảnh Grafana và query/test; không thay integration test bằng ảnh. |
 
-- **Test/CI:** Giữ unit test usecase không cần DB, ArchUnit và integration test PostgreSQL thật; báo cáo test gắn với commit/run nghiệm thu. Sổ tay không yêu cầu ngưỡng JaCoCo 80%, nên không đưa gate đó vào DoD Tuần 4. Có thể thêm coverage report sau khi nhiệm vụ cốt lõi đạt nếu còn thời gian.
+- **Test/CI:** Giữ unit test usecase không cần DB, ArchUnit và integration test PostgreSQL thật; báo cáo test gắn với commit/run nghiệm thu. Coverage report là tùy chọn sau khi nhiệm vụ cốt lõi đạt; không đưa gate JaCoCo 80% vào DoD Tuần 4.
 - **Artifact:** `bench/result-w4.json`; decision về lock/runtime, telemetry revision, lifecycle/calendar và xe xóa/tạo lại; hướng dẫn chạy test/Compose riêng; report test/CI; kết quả chịu dữ liệu ác ý từ review chéo; audit/log/run ID phục hồi; README demo bằng Grafana/API/SQL, fixture/script correction, query đối soát và ảnh dashboard trước/sau T13–T14. File kết quả chỉ được sinh từ run thực, chưa đo thì ghi chưa có kết quả.
-- **Rubric sổ tay:** Minimum = chạy lại không crash và có `job_run_log`; Expected = idempotency có test, ShedLock, backfill, lineage đầy đủ và revision J2/xe xóa giữa kỳ J1 đúng. Strong = chịu được **≥80% dữ liệu ác ý**, chỉ rõ điều kiện pipeline vẫn sai và có test/alert cho giới hạn đó, so sánh versioned với upsert bằng số trên cùng workload. Kết quả review chéo vẫn phải nộp dù chưa đạt Strong; ghi tổng ca, số pass/fail và nguyên nhân. `chung/06` thêm mức Strong B1: nhanh hơn Tuần 2 mà vẫn mất 0/trùng 0. Không thay 80% dữ liệu ác ý bằng 80% coverage.
+- **Tiêu chí đánh giá:** Minimum = chạy lại không crash và có `job_run_log`; Expected = idempotency có test, ShedLock, backfill, lineage đầy đủ và revision J2/xe xóa giữa kỳ J1 đúng. Strong = chịu được **≥80% dữ liệu ác ý**, chỉ rõ điều kiện pipeline vẫn sai và có test/alert cho giới hạn đó, so sánh versioned với upsert bằng số trên cùng workload. Kết quả review chéo vẫn phải nộp dù chưa đạt Strong; ghi tổng ca, số pass/fail và nguyên nhân. Mức Strong B1: nhanh hơn Tuần 2 mà vẫn mất 0/trùng 0. Không thay 80% dữ liệu ác ý bằng 80% coverage.
 - **Demo 10 phút:** Chuẩn bị image/dependency, DB test, seed, revision ban đầu và fixture trước. (1) 2 phút trình replay 3 lần và test DB; (2) 2 phút trình hai replica tranh khóa và bằng chứng kill/rollback/recovery; (3) 2 phút gửi correction, rebuild D, refresh Grafana và query revision cũ; (4) 2 phút PATCH lifecycle/SLA/audit và backfill/log/cascade; (5) 2 phút trình B1, reconciliation và CI/test. Lệnh thao tác dùng API/script đã kiểm chứng. Benchmark 60 giây, backfill 30 ngày và kill test dài trình artifact từ run thật kèm lệnh tái lập; không chạy hết trong cửa sổ demo. Thời gian thi/vấn đáp theo xác nhận Mentor.
 
 ## 6. Rủi ro và cách xử lý
