@@ -1,8 +1,7 @@
 # B2B Web Portal — Thiết kế frontend và phối hợp J1/J2
 
-> **Cập nhật:** 05/10/2026. **Trạng thái:** Kế hoạch triển khai để J1 review; chưa khẳng định UI, test hoặc quyết định kiến trúc đã hoàn thành/phê duyệt.  
-> **Căn cứ code:** `develop` tại `a327388`, kèm các thay đổi chưa commit trong workspace được phân biệt bên dưới.  
-> **Kế hoạch tuần:** [plan-w4.md](docs/plan-w4.md) là nơi chốt phạm vi, lịch, phân công và nghiệm thu T13–T14. File này mô tả màn hình, contract API và cách tích hợp; hai tài liệu phải được cập nhật cùng nhau khi đổi phạm vi.
+> **Cập nhật 06/10/2026 — Đề xuất đã dừng:** Theo yêu cầu Mentor, dùng Grafana sẵn có; không xây giao diện riêng trong Tuần 4. Nội dung bên dưới được giữ làm lịch sử đề xuất, không phải nhiệm vụ hay tiêu chí nghiệm thu hiện hành, cũng không mặc định chuyển sang Tuần 5.
+> **Kế hoạch hiện hành:** [plan-w4.md](docs/plan-w4.md) chốt nhiệm vụ backend theo sổ tay J1/J2 và cách demo bằng Grafana. Các lịch UI, PR frontend và T13–T14 trong đề xuất cũ bên dưới không còn áp dụng.
 
 ## 1. Phạm vi Tuần 4 và phần mở rộng
 
