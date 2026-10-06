@@ -31,6 +31,7 @@ dependencies {
     runtimeOnly("org.postgresql:postgresql")
     implementation("org.flywaydb:flyway-core")
     implementation("org.flywaydb:flyway-database-postgresql")
+    implementation("net.javacrumbs.shedlock:shedlock-provider-jdbc-template:5.16.0")
 
     // JSON log lines (one object per line, MDC traceId included)
     implementation("net.logstash.logback:logstash-logback-encoder:8.0")
@@ -49,6 +50,7 @@ dependencies {
 }
 
 tasks.withType<Test> {
+    dependsOn(tasks.named("bootJar"))
     useJUnitPlatform()
     environment("DOCKER_API_VERSION", "1.44")
     systemProperty("docker.client.api.version", "1.44")
