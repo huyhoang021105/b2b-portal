@@ -91,7 +91,32 @@ class ReportPipelineReplicaIntegrationTest {
         assertEquals(1,jdbc.queryForObject("SELECT total_vehicles FROM rpt.fleet_daily_rollup WHERE snapshot_date = ? AND scope_path = 'vn'",Integer.class,DAY));
         assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM rpt.vehicle_daily_snapshot WHERE snapshot_date = ? AND job_run_id IS NULL",Integer.class,DAY));
     }
-    @Test @Order(2) void killOwnerKeepsLeaseUntilExpiryAndRestartCanRunAgain() throws Exception {
+    @Test @Order(2) void patchUsesServerPrincipalAndChecksCapabilitiesAndIdempotency() throws Exception {
+        UUID event = UUID.randomUUID();
+        String body = "{\"event_id\":\"" + event + "\",\"occurred_at\":\"2026-09-22T02:00:00Z\",\"event_type\":\"ops.error\",\"tenant_path\":\"vn.xanh_ha_noi.cau_giay\",\"payload\":{\"source\":\"VEHICLE_COMMAND\",\"component\":\"relay\",\"error_code\":\"failed\",\"resource_id\":\"api-fixture\",\"severity\":\"P1\"}}";
+        assertEquals(200,send(first,"POST","/api/v1/events",null,body,null).statusCode());
+        assertTrue(send(second,"POST","/api/v1/events",null,body,null).body().contains("\"is_duplicate\":true"));
+        String id = jdbc.queryForObject("SELECT id FROM ops.error_case",String.class), path = "/error-cases/" + id;
+        String update = "{\"status\":\"ACKNOWLEDGED\",\"assignee_user_id\":\"oncall\",\"resolution_note\":\"checking\",\"actor_id\":\"spoofed\"}";
+        String key = UUID.randomUUID().toString();
+        assertEquals(401,send(first,"PATCH",path,null,update,key).statusCode());
+        assertEquals(401,send(first,"PATCH",path,"invalid",update,key).statusCode());
+        assertEquals(403,send(first,"PATCH",path,BACKFILL_TOKEN,update,key).statusCode());
+        assertEquals(403,send(first,"POST","/internal/jobs/pipeline/replay",ERROR_TOKEN,range(DAY),null).statusCode());
+        assertEquals(422,send(first,"PATCH",path,ERROR_TOKEN,update,null).statusCode());
+        assertEquals(422,send(first,"PATCH",path,ERROR_TOKEN,"{\"status\":\"INVALID\"}",key).statusCode());
+        assertEquals(200,send(first,"PATCH",path,ERROR_TOKEN,update,key).statusCode());
+        assertEquals(200,send(second,"PATCH",path,ERROR_TOKEN,update,key).statusCode());
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM ops.error_case_audit WHERE kind = 'COMMAND'",Integer.class));
+        assertEquals("error-case-operator",jdbc.queryForObject("SELECT actor FROM ops.error_case_audit WHERE kind = 'COMMAND'",String.class));
+        assertEquals(409,send(second,"PATCH",path,ERROR_TOKEN,"{\"status\":\"IN_PROGRESS\"}",key).statusCode());
+        assertEquals(404,send(second,"PATCH","/error-cases/unknown",ERROR_TOKEN,update,UUID.randomUUID().toString()).statusCode());
+        assertEquals(200,send(first,"PATCH",path,ERROR_TOKEN,"{\"status\":\"WONT_FIX\"}",UUID.randomUUID().toString()).statusCode());
+        assertEquals(409,send(second,"PATCH",path,ERROR_TOKEN,update,UUID.randomUUID().toString()).statusCode());
+        var get = HTTP.send(HttpRequest.newBuilder(URI.create("http://" + first.getHost() + ":" + first.getMappedPort(8080) + "/reports/error-cases")).GET().build(),HttpResponse.BodyHandlers.ofString());
+        assertEquals(200,get.statusCode()); assertTrue(get.body().contains("\"due_at\"")); assertTrue(get.body().contains("\"assignee_user_id\":\"oncall\""));
+    }
+    @Test @Order(3) void killOwnerKeepsLeaseUntilExpiryAndRestartCanRunAgain() throws Exception {
         LocalDate day = DAY.plusDays(1);
         try (Connection blocker = jdbc.getDataSource().getConnection()) {
             blocker.setAutoCommit(false); blocker.createStatement().execute("LOCK rpt.dim_tenant IN ACCESS EXCLUSIVE MODE");
