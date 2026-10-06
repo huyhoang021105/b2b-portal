@@ -17,8 +17,15 @@ public record ErrorCaseResponse(
         String status,
         long occurrenceCount,
         Instant firstSeenAt,
-        Instant lastSeenAt
+        Instant lastSeenAt, String tenantPath, String assigneeUserId, String resolutionNote,
+        Instant dueAt, Instant resolvedAt, String resolvedBy
 ) {
+    public ErrorCaseResponse(String id, String fingerprint, String source, String component, String errorCode,
+            String severity, String status, long occurrenceCount, Instant firstSeenAt, Instant lastSeenAt) {
+        this(id, fingerprint, source, component, errorCode, severity, status, occurrenceCount, firstSeenAt,
+                lastSeenAt, null, null, null, null, null, null);
+    }
+
     public static ErrorCaseResponse fromDomain(ErrorCase errorCase) {
         return new ErrorCaseResponse(
                 errorCase.getId(),
@@ -30,7 +37,8 @@ public record ErrorCaseResponse(
                 errorCase.getStatus().name(),
                 errorCase.getOccurrenceCount(),
                 errorCase.getFirstSeenAt(),
-                errorCase.getLastSeenAt()
+                errorCase.getLastSeenAt(), errorCase.getTenantPath(), errorCase.getAssigneeUserId(),
+                errorCase.getResolutionNote(), errorCase.getDueAt(), errorCase.getResolvedAt(), errorCase.getResolvedBy()
         );
     }
 }

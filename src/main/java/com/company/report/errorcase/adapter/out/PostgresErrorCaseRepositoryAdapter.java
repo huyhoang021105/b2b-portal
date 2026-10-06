@@ -18,14 +18,16 @@ public class PostgresErrorCaseRepositoryAdapter implements ErrorCaseRepositoryPo
 
     private static final String SQL_SELECT_ALL = """
             SELECT id, fingerprint, source, component, error_code, severity, status,
-                   occurrence_count, first_seen_at, last_seen_at
+                   occurrence_count, first_seen_at, last_seen_at, tenant_path::text, assignee_user_id,
+                   resolution_note, due_at, resolved_at, resolved_by
             FROM ops.error_case
             ORDER BY last_seen_at DESC
             """;
 
     private static final String SQL_SELECT_BY_COMPONENT = """
             SELECT id, fingerprint, source, component, error_code, severity, status,
-                   occurrence_count, first_seen_at, last_seen_at
+                   occurrence_count, first_seen_at, last_seen_at, tenant_path::text, assignee_user_id,
+                   resolution_note, due_at, resolved_at, resolved_by
             FROM ops.error_case
             WHERE component = ?
             ORDER BY last_seen_at DESC
@@ -33,7 +35,8 @@ public class PostgresErrorCaseRepositoryAdapter implements ErrorCaseRepositoryPo
 
     private static final String SQL_SELECT_BY_FINGERPRINT = """
             SELECT id, fingerprint, source, component, error_code, severity, status,
-                   occurrence_count, first_seen_at, last_seen_at
+                   occurrence_count, first_seen_at, last_seen_at, tenant_path::text, assignee_user_id,
+                   resolution_note, due_at, resolved_at, resolved_by
             FROM ops.error_case
             WHERE fingerprint = ? AND status NOT IN ('RESOLVED', 'WONT_FIX')
             LIMIT 1
@@ -51,7 +54,7 @@ public class PostgresErrorCaseRepositoryAdapter implements ErrorCaseRepositoryPo
                 updated_at       = now()
             """;
 
-    private static final RowMapper<ErrorCase> ROW_MAPPER = (rs, rowNum) -> new ErrorCase(
+    static final RowMapper<ErrorCase> ROW_MAPPER = (rs, rowNum) -> new ErrorCase(
             rs.getString("id"),
             rs.getString("fingerprint"),
             rs.getString("source"),
@@ -61,8 +64,12 @@ public class PostgresErrorCaseRepositoryAdapter implements ErrorCaseRepositoryPo
             ErrorCaseStatus.valueOf(rs.getString("status")),
             rs.getLong("occurrence_count"),
             rs.getTimestamp("first_seen_at").toInstant(),
-            rs.getTimestamp("last_seen_at").toInstant()
+            rs.getTimestamp("last_seen_at").toInstant(), rs.getString("tenant_path"),
+            rs.getString("assignee_user_id"), rs.getString("resolution_note"),
+            instant(rs.getTimestamp("due_at")), instant(rs.getTimestamp("resolved_at")), rs.getString("resolved_by")
     );
+
+    private static java.time.Instant instant(Timestamp value) { return value == null ? null : value.toInstant(); }
 
     private final JdbcTemplate jdbcTemplate;
 
