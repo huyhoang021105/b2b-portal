@@ -18,20 +18,25 @@ import com.company.report.telemetry.application.port.BuildTelemetryDailyRollupUs
 import com.company.report.telemetry.application.port.BuildTelemetryDailySnapshotUseCase;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
+import org.springframework.scheduling.annotation.EnableScheduling;
+import com.company.report.pipeline.application.DailyReportPipeline;
+import com.company.report.shared.application.port.ReportPipeline;
+import com.company.report.shared.adapter.out.ShedLockedReportPipeline;
+import com.company.report.shared.adapter.in.ReportPipelineScheduler;
+import net.javacrumbs.shedlock.core.LockProvider;
+import net.javacrumbs.shedlock.provider.jdbctemplate.JdbcTemplateLockProvider;
+import java.time.*;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.time.LocalDate;
 
-/**
- * Job beans, active only in "run the jobs once" mode (decision 008 D5), e.g. the compose service
- * {@code jobs} with JOBS_RUN_FROM / JOBS_RUN_TO (env vars bind to jobs.run.from / jobs.run.to).
- * The API process never sets them, so it needs no job bean and no DataSource-free fallback.
- * The {@link JobRunRecorder} itself comes from {@link BeanConfiguration} (shared with the J2 jobs).
- */
+/** Job use cases are shared by scheduler, replay and the optional one-shot runner. */
 @Configuration
-@ConditionalOnProperty(prefix = "jobs.run", name = "from")
+@EnableScheduling
+@ConditionalOnExpression("${jobs.scheduler.enabled:false} or ${jobs.replay.enabled:false} or '${jobs.run.from:}' != ''")
 public class JobsConfiguration {
 
     @Bean
@@ -68,19 +73,37 @@ public class JobsConfiguration {
         return new BuildUserDailySnapshotService(new PostgresUserDailySnapshotWriterAdapter(jdbc), recorder);
     }
 
-    // The two telemetry use cases are J2's beans from BeanConfiguration (decision 006 section 5.2).
     @Bean
+    public LockProvider reportLockProvider(JdbcTemplate jdbc) {
+        return new JdbcTemplateLockProvider(JdbcTemplateLockProvider.Configuration.builder()
+                .withJdbcTemplate(jdbc).withTableName("ops.shedlock").usingDbTime()
+                .withLockedByValue(System.getenv().getOrDefault("HOSTNAME",java.util.UUID.randomUUID().toString())).build());
+    }
+
+    @Bean
+    public ReportPipeline reportPipeline(LockProvider provider, JobRunRecorder recorder,
+            DimTenantRefreshService dim, BuildVehicleDailySnapshotService vehicles, BuildFleetDailyRollupService fleet,
+            BuildTelemetryDailySnapshotUseCase snapshots, BuildTelemetryDailyRollupUseCase telemetry,
+            BuildOrgDailySnapshotService org, BuildUserDailySnapshotService users,
+            @Value("${jobs.lock.maximum:PT10M}") String maximum, @Value("${jobs.lock.minimum:PT30S}") String minimum) {
+        return new ShedLockedReportPipeline(provider,new DailyReportPipeline(dim,vehicles,fleet,snapshots,telemetry,org,users,
+                Duration.parse(maximum).dividedBy(2),System::nanoTime),
+                recorder,Duration.parse(maximum),Duration.parse(minimum));
+    }
+
+    @Bean
+    @ConditionalOnProperty(name = "jobs.scheduler.enabled", havingValue = "true")
+    public ReportPipelineScheduler reportScheduler(ReportPipeline pipeline, JdbcTemplate jdbc,
+            @Value("${jobs.scheduler.zone:Asia/Ho_Chi_Minh}") String zone,
+            @Value("${jobs.scheduler.retry-window:PT30M}") String window) {
+        return new ReportPipelineScheduler(pipeline,jdbc,Clock.system(ZoneId.of(zone)),Duration.parse(window));
+    }
+
+    @Bean
+    @ConditionalOnProperty(prefix = "jobs.run", name = "from")
     public DailyJobsRunner dailyJobsRunner(@Value("${jobs.run.from}") String from,
                                            @Value("${jobs.run.to:${jobs.run.from}}") String to,
-                                           DimTenantRefreshService dimTenantRefresh,
-                                           BuildVehicleDailySnapshotService vehicleSnapshot,
-                                           BuildFleetDailyRollupService fleetRollup,
-                                           BuildTelemetryDailySnapshotUseCase telemetrySnapshot,
-                                           BuildTelemetryDailyRollupUseCase telemetryRollup,
-                                           BuildOrgDailySnapshotService orgSnapshot,
-                                           BuildUserDailySnapshotService userSnapshot) {
-        return new DailyJobsRunner(LocalDate.parse(from), LocalDate.parse(to), new DailyJobsRunner.Jobs(
-                dimTenantRefresh, vehicleSnapshot, fleetRollup, telemetrySnapshot, telemetryRollup,
-                orgSnapshot, userSnapshot));
+                                           ReportPipeline pipeline) {
+        return new DailyJobsRunner(LocalDate.parse(from),LocalDate.parse(to),pipeline);
     }
 }

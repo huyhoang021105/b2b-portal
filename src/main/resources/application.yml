@@ -39,3 +39,36 @@ logging:
   pattern:
     # Plain-text console (profile "local") shows the trace id too.
     level: "%5p [%X{traceId:-}]"
+
+# Writes fail closed while the corresponding credential is empty.
+operations:
+  error-case-token: ${ERROR_CASE_WRITE_TOKEN:}
+  backfill-token: ${BACKFILL_TOKEN:}
+
+error-cases:
+  outbox-retry-limit: ${OUTBOX_RETRY_LIMIT:3}
+  sla:
+    hours:
+      P1: ${ERROR_CASE_SLA_P1_HOURS:4}
+      P2: ${ERROR_CASE_SLA_P2_HOURS:24}
+      P3: ${ERROR_CASE_SLA_P3_HOURS:72}
+    # Explicit calendar for the synthetic VN dataset; configure other tenant scopes separately.
+    calendars:
+      vn:
+        timezone: Asia/Ho_Chi_Minh
+        working-days: [MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY]
+        windows: ["09:00-12:00", "13:00-17:00"]
+        holidays: []
+
+jobs:
+  scheduler:
+    enabled: ${JOBS_SCHEDULER_ENABLED:false}
+    cron: ${JOBS_SCHEDULER_CRON:0 0 2 * * *}
+    zone: ${JOBS_SCHEDULER_ZONE:Asia/Ho_Chi_Minh}
+    retry-window: ${JOBS_SCHEDULER_RETRY_WINDOW:PT30M}
+    retry-delay: ${JOBS_SCHEDULER_RETRY_DELAY:PT10S}
+  replay:
+    enabled: ${JOBS_REPLAY_ENABLED:false}
+  lock:
+    maximum: ${JOBS_LOCK_MAXIMUM:PT10M}
+    minimum: ${JOBS_LOCK_MINIMUM:PT30S}
