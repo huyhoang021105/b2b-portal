@@ -161,6 +161,8 @@ def generate_dataset(seed: int = 42, days: int = 30, num_vehicles: int = 200):
                     "tenant_path": rng.choice(TENANTS),
                     "payload": {"source": src, "component": comp, "error_code": code, "resource_type": rtype, "resource_id": rid, "correlation_id": f"corr-{e_idx}"}
                 })
+                if src == "OUTBOX_EVENT":
+                    errors[-1]["payload"].update(status="FAILED", retry_count=4)
     gt["error_stats"]["fingerprints_count"] = len(fps)
     gt["error_stats"]["top_fingerprints"] = dict(sorted(fps.items(), key=lambda x: x[1], reverse=True)[:20])
     return telemetry, errors, gt
@@ -198,7 +200,7 @@ def bench_event(rng: random.Random, eid: str, seq: int, marker: dict) -> dict:
     if pick < 0.7:
         src, comp, codes, rtype = rng.choice(ERROR_SOURCES)
         return {"event_id": eid, "occurred_at": now, "event_type": "ops.error", "tenant_path": tenant,
-                "payload": {"source": src, "component": comp, "error_code": rng.choice(codes), "resource_type": rtype, "resource_id": "RES_001", "correlation_id": f"corr-{seq}", **marker}}
+                "payload": {"source": src, "component": comp, "error_code": rng.choice(codes), "resource_type": rtype, "resource_id": "RES_001", "correlation_id": f"corr-{seq}", **({"status": "FAILED", "retry_count": 4} if src == "OUTBOX_EVENT" else {}), **marker}}
     vid = BENCH_VEHICLE_ID_BASE + rng.randint(1, 200)
     return {"event_id": eid, "occurred_at": now, "event_type": "vehicle.state.changed", "tenant_path": tenant,
             "payload": {"vehicle_id": vid, "vin": f"RLLV{vid:013d}", "license_plate": None, "model_code": "VF_5", "organization_id": None,

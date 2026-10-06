@@ -13,6 +13,10 @@ import com.company.report.fleet.application.port.FleetDailyRollupQueryPort;
 import com.company.report.fleet.application.usecase.FleetOverviewService;
 import com.company.report.ingest.adapter.out.InMemoryIngestEventRepositoryAdapter;
 import com.company.report.ingest.adapter.out.PostgresIngestEventRepositoryAdapter;
+import com.company.report.ingest.adapter.out.ErrorCaseEventConsumer;
+import com.company.report.errorcase.application.usecase.ErrorCaseCommandService;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.beans.factory.annotation.Value;
 import com.company.report.ingest.application.port.IngestEventRepositoryPort;
 import com.company.report.ingest.application.usecase.IngestEventService;
 import com.company.report.shared.adapter.out.InMemoryJobRunRecorder;
@@ -101,9 +105,11 @@ public class BeanConfiguration {
 
     // --- Ingest Context (J2 Track Bản Tin) ---
     @Bean
-    public IngestEventRepositoryPort ingestEventRepositoryPort(Optional<JdbcTemplate> jdbcTemplate) {
+    public IngestEventRepositoryPort ingestEventRepositoryPort(Optional<JdbcTemplate> jdbcTemplate,
+            ErrorCaseCommandService commands, ObjectMapper json, @Value("${error-cases.outbox-retry-limit:3}") int retryLimit) {
         return jdbcTemplate
-                .<IngestEventRepositoryPort>map(PostgresIngestEventRepositoryAdapter::new)
+                .<IngestEventRepositoryPort>map(jdbc -> new PostgresIngestEventRepositoryAdapter(jdbc,
+                        new ErrorCaseEventConsumer(commands,json,jdbc,retryLimit)::accept))
                 .orElseGet(InMemoryIngestEventRepositoryAdapter::new);
     }
 
