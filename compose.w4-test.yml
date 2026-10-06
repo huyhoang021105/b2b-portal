@@ -1,0 +1,69 @@
+# Isolated Week 4 stack. Run with: docker compose -p b2b-w4-test -f compose.w4-test.yml ...
+services:
+  postgres:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_USER: b2b_portal
+      POSTGRES_DB: b2b_w4_test
+      POSTGRES_PASSWORD: ${W4_DB_PASSWORD:-w4-test-only}
+    volumes:
+      - w4_postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U b2b_portal -d b2b_w4_test"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+  app:
+    image: b2b-w4-test-app
+    build:
+      context: .
+      network: host
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: b2b_w4_test
+      DB_USER: b2b_portal
+      DB_PASSWORD: ${W4_DB_PASSWORD:-w4-test-only}
+      ERROR_CASE_WRITE_TOKEN: ${ERROR_CASE_WRITE_TOKEN:-}
+      BACKFILL_TOKEN: ${BACKFILL_TOKEN:-}
+      JOBS_SCHEDULER_ENABLED: "true"
+      JOBS_REPLAY_ENABLED: "true"
+      JOBS_SCHEDULER_CRON: ${JOBS_SCHEDULER_CRON:-0 0 2 * * *}
+      JOBS_LOCK_MAXIMUM: ${JOBS_LOCK_MAXIMUM:-PT10M}
+      JOBS_LOCK_MINIMUM: ${JOBS_LOCK_MINIMUM:-PT30S}
+    ports:
+      - "8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/health/ready | grep UP"]
+      interval: 2s
+      timeout: 2s
+      retries: 45
+  client:
+    user: "${W4_CLIENT_UID:-1000}:${W4_CLIENT_GID:-1000}"
+    profiles: [bench]
+    build:
+      context: client-generator
+      network: host
+    environment:
+      INGEST_URL: http://app:8080/api/v1/events
+      BENCH_RUN_ID: ${BENCH_RUN_ID:-w4-test}
+      BENCH_DURATION: ${BENCH_DURATION:-60}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - exec python -u client_generator.py --mode bench --duration "$$BENCH_DURATION" --run-id "$$BENCH_RUN_ID" --client-id "$$HOSTNAME" --result-file "/bench/result-client-$$HOSTNAME.json"
+    volumes:
+      - ./bench:/bench
+    depends_on:
+      app:
+        condition: service_healthy
+volumes:
+  w4_postgres:
+networks:
+  default:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: ${W4_TEST_SUBNET:-169.254.103.0/24}
