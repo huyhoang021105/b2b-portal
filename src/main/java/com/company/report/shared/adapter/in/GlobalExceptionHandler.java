@@ -17,6 +17,10 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
+import com.company.report.shared.application.PipelineBusyException;
+import com.company.report.shared.application.OperationsUnavailableException;
+import org.springframework.web.bind.MissingRequestHeaderException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -116,6 +120,24 @@ public class GlobalExceptionHandler {
                 Instant.now()
         );
         return ResponseEntity.status(HttpStatus.UNSUPPORTED_MEDIA_TYPE).body(envelope);
+    }
+
+    @ExceptionHandler({PipelineBusyException.class,OperationsUnavailableException.class})
+    public ResponseEntity<ErrorEnvelopeResponse> handleOperationException(RuntimeException ex) {
+        int code = ex instanceof PipelineBusyException ? 409 : 503;
+        return ResponseEntity.status(code).body(new ErrorEnvelopeResponse(code, code == 409 ? "Conflict" : "Service Unavailable",
+                ex.getMessage(), List.of(), getOrCreateTraceId(), Instant.now()));
+    }
+
+    @ExceptionHandler({MissingRequestHeaderException.class,MethodArgumentTypeMismatchException.class})
+    public ResponseEntity<ErrorEnvelopeResponse> handleRequestParameterException(Exception ex) {
+        return ResponseEntity.unprocessableEntity().body(ErrorEnvelopeResponse.unprocessableEntity(
+                "Missing or invalid request parameter",List.of(),getOrCreateTraceId()));
+    }
+
+    @ExceptionHandler(com.company.report.shared.adapter.in.web.OperatorCredentialFilter.AccessDenied.class)
+    public ResponseEntity<ErrorEnvelopeResponse> handleAccessDenied(com.company.report.shared.adapter.in.web.OperatorCredentialFilter.AccessDenied ex) {
+        return ResponseEntity.status(ex.status()).body(new ErrorEnvelopeResponse(ex.status(),ex.getMessage(),ex.getMessage(),List.of(),getOrCreateTraceId(),Instant.now()));
     }
 
     @ExceptionHandler(Exception.class)
