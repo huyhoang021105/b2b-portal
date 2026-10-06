@@ -142,14 +142,20 @@ class UserDailySnapshotGoldenTest {
     }
 
     @Test
-    @DisplayName("re-running a day gives the same rows")
-    void rerunIsIdempotent() throws Exception {
+    @DisplayName("3 executions of a day: same business rows, source untouched, last run's lineage")
+    void threeExecutionsKeepBusinessRowsUnchanged() throws Exception {
         LocalDate day = LocalDate.of(2026, 9, 10);
-        List<Map<String, Object>> before = userRows("snapshot_date = ?", day);
+        List<Map<String, Object>> before = userRows("snapshot_date = ?", day);   // execution 1 ran in @BeforeAll
+        int events = ReplayChecks.ingestEventCount(jdbc);
 
-        userJob.build(day);
+        for (int replay = 0; replay < ReplayChecks.REPLAYS; replay++) {
+            userJob.build(day);
+            assertEquals(before, userRows("snapshot_date = ?", day), "replay " + (replay + 1));
+        }
 
-        assertEquals(before, userRows("snapshot_date = ?", day));
+        assertEquals(events, ReplayChecks.ingestEventCount(jdbc), "raw events unchanged");
+        ReplayChecks.assertRanThreeTimesWithLatestLineage(jdbc, BuildUserDailySnapshotService.JOB_NAME,
+                "rpt.user_daily_snapshot", day);
     }
 
     @Test
