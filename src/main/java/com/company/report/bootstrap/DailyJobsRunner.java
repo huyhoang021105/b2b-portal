@@ -13,6 +13,8 @@ import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 
 import java.time.LocalDate;
+import com.company.report.shared.application.port.ReportPipeline;
+import com.company.report.pipeline.application.DailyReportPipeline;
 import java.util.Objects;
 
 /**
@@ -48,7 +50,7 @@ public class DailyJobsRunner implements ApplicationRunner {
 
     private final LocalDate from;
     private final LocalDate to;
-    private final Jobs jobs;
+    private final ReportPipeline pipeline;
 
     public DailyJobsRunner(LocalDate from, LocalDate to, Jobs jobs) {
         this.from = Objects.requireNonNull(from, "from");
@@ -56,22 +58,22 @@ public class DailyJobsRunner implements ApplicationRunner {
         if (to.isBefore(from)) {
             throw new IllegalArgumentException("jobs.run.to (" + to + ") is before jobs.run.from (" + from + ")");
         }
-        this.jobs = Objects.requireNonNull(jobs, "jobs");
+        Objects.requireNonNull(jobs, "jobs");
+        this.pipeline = new DailyReportPipeline(jobs.dimTenantRefresh(), jobs.vehicleSnapshot(), jobs.fleetRollup(),
+                jobs.telemetrySnapshot(), jobs.telemetryRollup(), jobs.orgSnapshot(), jobs.userSnapshot());
+    }
+
+    public DailyJobsRunner(LocalDate from, LocalDate to, ReportPipeline pipeline) {
+        this.from = Objects.requireNonNull(from);
+        this.to = Objects.requireNonNull(to);
+        if (to.isBefore(from)) throw new IllegalArgumentException("jobs.run.to is before jobs.run.from");
+        this.pipeline = Objects.requireNonNull(pipeline);
     }
 
     @Override
     public void run(ApplicationArguments args) {
         log.info("daily jobs started from={} to={}", from, to);
-        jobs.dimTenantRefresh().refresh(to);
-        for (LocalDate day = from; !day.isAfter(to); day = day.plusDays(1)) {
-            jobs.vehicleSnapshot().build(day);
-            jobs.fleetRollup().build(day);
-            // null run id: the J2 use cases open and close their own job_run_log row.
-            jobs.telemetrySnapshot().buildSnapshot(day, null);
-            jobs.telemetryRollup().buildRollup(day, null);
-            jobs.orgSnapshot().build(day);
-            jobs.userSnapshot().build(day);
-        }
+        pipeline.run(from,to);
         log.info("daily jobs finished from={} to={}", from, to);
     }
 }

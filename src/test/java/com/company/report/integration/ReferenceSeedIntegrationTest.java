@@ -47,7 +47,8 @@ class ReferenceSeedIntegrationTest {
 
     @Container
     static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:15-alpine")
-            .withDatabaseName("b2b_portal").withUsername("b2b_portal").withPassword("postgres");
+            .withDatabaseName("b2b_portal").withUsername("b2b_portal").withPassword("postgres")
+            .withNetworkMode(System.getenv().getOrDefault("W4_TEST_NETWORK", "bridge"));
 
     private static JdbcTemplate jdbc;
 
