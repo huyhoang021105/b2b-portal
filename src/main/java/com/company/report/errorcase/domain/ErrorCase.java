@@ -19,6 +19,12 @@ public class ErrorCase {
     private final long occurrenceCount;
     private final Instant firstSeenAt;
     private final Instant lastSeenAt;
+    private final String tenantPath;
+    private final String assigneeUserId;
+    private final String resolutionNote;
+    private final Instant dueAt;
+    private final Instant resolvedAt;
+    private final String resolvedBy;
 
     public ErrorCase(String id,
                      String fingerprint,
@@ -30,6 +36,14 @@ public class ErrorCase {
                      long occurrenceCount,
                      Instant firstSeenAt,
                      Instant lastSeenAt) {
+        this(id, fingerprint, source, component, errorCode, severity, status, occurrenceCount,
+                firstSeenAt, lastSeenAt, null, null, null, null, null, null);
+    }
+
+    public ErrorCase(String id, String fingerprint, String source, String component, String errorCode,
+                     ErrorSeverity severity, ErrorCaseStatus status, long occurrenceCount,
+                     Instant firstSeenAt, Instant lastSeenAt, String tenantPath, String assigneeUserId,
+                     String resolutionNote, Instant dueAt, Instant resolvedAt, String resolvedBy) {
         this.id = Objects.requireNonNull(id, "id must not be null");
         this.fingerprint = Objects.requireNonNull(fingerprint, "fingerprint must not be null");
         this.source = Objects.requireNonNull(source, "source must not be null");
@@ -40,6 +54,12 @@ public class ErrorCase {
         this.occurrenceCount = occurrenceCount;
         this.firstSeenAt = Objects.requireNonNull(firstSeenAt, "firstSeenAt must not be null");
         this.lastSeenAt = Objects.requireNonNull(lastSeenAt, "lastSeenAt must not be null");
+        this.tenantPath = tenantPath;
+        this.assigneeUserId = assigneeUserId;
+        this.resolutionNote = resolutionNote;
+        this.dueAt = dueAt;
+        this.resolvedAt = resolvedAt;
+        this.resolvedBy = resolvedBy;
     }
 
     public String getId() { return id; }
@@ -70,7 +90,31 @@ public class ErrorCase {
                 newStatus,
                 this.occurrenceCount + 1,
                 newFirstSeenAt,
-                newLastSeenAt
+                newLastSeenAt, tenantPath, assigneeUserId, resolutionNote, dueAt,
+                status.isClosed() ? null : resolvedAt, status.isClosed() ? null : resolvedBy
         );
     }
+    public String getTenantPath() { return tenantPath; }
+    public String getAssigneeUserId() { return assigneeUserId; }
+    public String getResolutionNote() { return resolutionNote; }
+    public Instant getDueAt() { return dueAt; }
+    public Instant getResolvedAt() { return resolvedAt; }
+    public String getResolvedBy() { return resolvedBy; }
+
+    public ErrorCase withSla(String tenant, Instant deadline) {
+        return new ErrorCase(id, fingerprint, source, component, errorCode, severity, status,
+                occurrenceCount, firstSeenAt, lastSeenAt, tenant, assigneeUserId, resolutionNote,
+                deadline, resolvedAt, resolvedBy);
+    }
+
+    public ErrorCase apply(ErrorCaseChange change, Instant now) {
+        if (!status.canTransitionTo(change.status())) throw new CaseConflictException("invalid error case transition");
+        return new ErrorCase(id, fingerprint, source, component, errorCode, severity, change.status(),
+                occurrenceCount, firstSeenAt, lastSeenAt, tenantPath,
+                change.assigneeSpecified() ? change.assignee() : assigneeUserId,
+                change.noteSpecified() ? change.note() : resolutionNote, dueAt,
+                change.status().isClosed() ? (status.isClosed() ? resolvedAt : now) : null,
+                change.status().isClosed() ? (status.isClosed() ? resolvedBy : change.actor()) : null);
+    }
+
 }
