@@ -1,0 +1,2 @@
+{"event_id":"09386f13-6f96-4a32-a8a2-b12c167df101","occurred_at":"2026-09-22T23:59:59+07:00","event_type":"telemetry.ping","tenant_path":"vn.xanh_ha_noi.cau_giay","payload":{"vehicle_id":1001,"measurement_date":"2026-09-22","odometer":15000,"soh":90,"cell_temp_max":35,"revision":999}}
+{"event_id":"09386f13-6f96-4a32-a8a2-b12c167df102","occurred_at":"2026-09-22T23:59:59+07:00","event_type":"telemetry.ping","tenant_path":"vn.xanh_ha_noi.cau_giay","payload":{"vehicle_id":1001,"measurement_date":"2026-09-22","odometer":15000,"soh":70,"cell_temp_max":60,"revision":1}}
