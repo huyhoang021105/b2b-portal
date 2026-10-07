@@ -54,6 +54,15 @@ public class PostgresTelemetryRollupRepositoryAdapter implements TelemetryReposi
         this.jdbcTemplate = Objects.requireNonNull(jdbcTemplate, "jdbcTemplate must not be null");
     }
 
+    @Override public java.util.Map<String,Object> executionMetadata(LocalDate date) {
+        var rows = jdbcTemplate.queryForList("SELECT (metadata - 'operation_id' - 'checkpoint_id')::text FROM ops.job_run_log WHERE job_name = 'telemetry_daily_snapshot' "
+                + "AND target_date = ? AND status = 'SUCCESS' AND metadata IS NOT NULL ORDER BY started_at DESC, run_id DESC LIMIT 1",String.class,date);
+        if (rows.isEmpty()) return java.util.Map.of();
+        try { return new com.fasterxml.jackson.databind.ObjectMapper().readValue(rows.get(0),
+                new com.fasterxml.jackson.core.type.TypeReference<java.util.Map<String,Object>>() {}); }
+        catch (com.fasterxml.jackson.core.JsonProcessingException ex) { throw new IllegalStateException("Invalid snapshot metadata",ex); }
+    }
+
     @Override
     @Transactional
     public int executeRollup(LocalDate snapshotDate, UUID jobRunId) {

@@ -39,6 +39,11 @@ public record IngestEventRequestDto(
 ) {
     public IngestEvent toDomain(ObjectMapper objectMapper) {
         EventType domainType = EventType.fromCode(eventType);
+        Object measurementDate = payload.get("measurement_date");
+        if (domainType == EventType.TELEMETRY_PING && measurementDate != null
+                && !occurredAt.atZone(java.time.ZoneId.of("Asia/Ho_Chi_Minh")).toLocalDate()
+                    .toString().equals(measurementDate.toString()))
+            throw new IllegalArgumentException("measurement_date must match occurred_at in Asia/Ho_Chi_Minh");
         String payloadJson;
         try {
             payloadJson = objectMapper.writeValueAsString(payload);
