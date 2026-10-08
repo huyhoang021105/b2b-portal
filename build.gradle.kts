@@ -53,6 +53,7 @@ tasks.withType<Test> {
     dependsOn(tasks.named("bootJar"))
     useJUnitPlatform()
     environment("DOCKER_API_VERSION", "1.44")
+    environment("J2_ARTIFACT_DIR", System.getenv("J2_ARTIFACT_DIR") ?: layout.buildDirectory.dir("w4-artifacts").get().asFile.absolutePath)
     systemProperty("docker.client.api.version", "1.44")
     inputs.files(fileTree("client-generator") { include("*.py") }, file("bench/aggregate_b1.py"))
         .withPropertyName("benchmarkSources")
