@@ -21,12 +21,12 @@
       },
       "gridPos": { "h": 5, "w": 8, "x": 0, "y": 0 },
       "id": 1,
-      "title": "Telemetry Reporting Rate (Latest)",
+      "title": "Telemetry Reporting Rate ($day / $scope)",
       "type": "gauge",
       "targets": [
         {
           "format": "table",
-          "rawSql": "SELECT reporting_rate AS value FROM rpt.telemetry_daily_rollup WHERE scope_path = 'vn' ORDER BY snapshot_date DESC LIMIT 1;",
+          "rawSql": "SELECT reporting_rate AS value FROM rpt.telemetry_daily_rollup WHERE scope_path = ${scope:sqlstring}::ltree AND snapshot_date = ${day:sqlstring}::date;",
           "refId": "A"
         }
       ]
@@ -48,7 +48,7 @@
       "targets": [
         {
           "format": "table",
-          "rawSql": "SELECT avg_soh_pct AS value FROM rpt.telemetry_daily_rollup WHERE scope_path = 'vn' ORDER BY snapshot_date DESC LIMIT 1;",
+          "rawSql": "SELECT avg_soh_pct AS value FROM rpt.telemetry_daily_rollup WHERE scope_path = ${scope:sqlstring}::ltree AND snapshot_date = ${day:sqlstring}::date;",
           "refId": "A"
         }
       ]
@@ -69,7 +69,7 @@
       "targets": [
         {
           "format": "table",
-          "rawSql": "SELECT (COALESCE(vehicles_temp_alert, 0) + COALESCE(vehicles_soh_below_80, 0)) AS value FROM rpt.telemetry_daily_rollup WHERE scope_path = 'vn' ORDER BY snapshot_date DESC LIMIT 1;",
+          "rawSql": "SELECT vehicles_temp_alert + vehicles_soh_below_80 AS value FROM rpt.telemetry_daily_rollup WHERE scope_path = ${scope:sqlstring}::ltree AND snapshot_date = ${day:sqlstring}::date;",
           "refId": "A"
         }
       ]
@@ -85,12 +85,12 @@
       },
       "gridPos": { "h": 8, "w": 12, "x": 0, "y": 5 },
       "id": 4,
-      "title": "Daily Telemetry Reporting Trend (Scope: vn)",
+      "title": "Daily Telemetry Reporting Trend (Scope: $scope, đến $day)",
       "type": "timeseries",
       "targets": [
         {
           "format": "time_series",
-          "rawSql": "SELECT snapshot_date::timestamp AS time, vehicles_total AS total, vehicles_reporting AS reporting, vehicles_silent AS silent FROM rpt.telemetry_daily_rollup WHERE scope_path = 'vn' ORDER BY snapshot_date ASC;",
+          "rawSql": "SELECT snapshot_date::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh' AS time, vehicles_total AS total, vehicles_reporting AS reporting, vehicles_silent AS silent FROM rpt.telemetry_daily_rollup WHERE scope_path = ${scope:sqlstring}::ltree AND snapshot_date BETWEEN ${day:sqlstring}::date - 29 AND ${day:sqlstring}::date ORDER BY snapshot_date;",
           "refId": "A"
         }
       ]
@@ -106,12 +106,12 @@
       },
       "gridPos": { "h": 8, "w": 12, "x": 12, "y": 5 },
       "id": 5,
-      "title": "Battery SoH & Anomaly Alerts Trend (Scope: vn)",
+      "title": "Battery SoH & Anomaly Alerts Trend (Scope: $scope, đến $day)",
       "type": "timeseries",
       "targets": [
         {
           "format": "time_series",
-          "rawSql": "SELECT snapshot_date::timestamp AS time, avg_soh_pct AS avg_soh, vehicles_soh_below_80 AS soh_alerts, vehicles_temp_alert AS temp_alerts FROM rpt.telemetry_daily_rollup WHERE scope_path = 'vn' ORDER BY snapshot_date ASC;",
+          "rawSql": "SELECT snapshot_date::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh' AS time, avg_soh_pct AS avg_soh, vehicles_soh_below_80 AS soh_alerts, vehicles_temp_alert AS temp_alerts FROM rpt.telemetry_daily_rollup WHERE scope_path = ${scope:sqlstring}::ltree AND snapshot_date BETWEEN ${day:sqlstring}::date - 29 AND ${day:sqlstring}::date ORDER BY snapshot_date;",
           "refId": "A"
         }
       ]
@@ -121,12 +121,12 @@
       "fieldConfig": { "defaults": { "color": { "mode": "palette-classic" }, "mappings": [] }, "overrides": [] },
       "gridPos": { "h": 8, "w": 24, "x": 0, "y": 13 },
       "id": 6,
-      "title": "Tenant Scope Telemetry Breakdown (Latest Snapshot)",
+      "title": "Tenant Scope Telemetry Breakdown ($day / $scope)",
       "type": "table",
       "targets": [
         {
           "format": "table",
-          "rawSql": "SELECT scope_path, vehicles_total, vehicles_reporting, vehicles_silent, reporting_rate, avg_soh_pct, vehicles_soh_below_80, vehicles_temp_alert FROM rpt.telemetry_daily_rollup WHERE snapshot_date = (SELECT MAX(snapshot_date) FROM rpt.telemetry_daily_rollup) ORDER BY scope_path ASC;",
+          "rawSql": "SELECT scope_path, vehicles_total, vehicles_reporting, vehicles_silent, reporting_rate, avg_soh_pct, vehicles_soh_below_80, vehicles_temp_alert FROM rpt.telemetry_daily_rollup WHERE snapshot_date = ${day:sqlstring}::date AND scope_path <@ ${scope:sqlstring}::ltree ORDER BY scope_path;",
           "refId": "A"
         }
       ]
@@ -137,9 +137,13 @@
   "style": "dark",
   "tags": ["b2b", "telemetry", "battery", "j2"],
   "time": { "from": "now-30d", "to": "now" },
+  "templating": { "list": [
+    { "name": "day", "label": "Ngày báo cáo (+07)", "type": "query", "datasource": { "type": "postgres", "uid": "PostgreSQL-B2B" }, "query": "SELECT DISTINCT snapshot_date::text AS __text, snapshot_date::text AS __value FROM rpt.telemetry_daily_rollup ORDER BY __value DESC", "refresh": 1, "multi": false, "includeAll": false, "current": { "text": "2026-09-22", "value": "2026-09-22" } },
+    { "name": "scope", "label": "Tenant scope", "type": "query", "datasource": { "type": "postgres", "uid": "PostgreSQL-B2B" }, "query": "SELECT tenant_path::text AS __text, tenant_path::text AS __value FROM rpt.dim_tenant ORDER BY tenant_path", "refresh": 1, "multi": false, "includeAll": false, "current": { "text": "vn", "value": "vn" } }
+  ] },
   "timepicker": {},
-  "timezone": "browser",
+  "timezone": "Asia/Ho_Chi_Minh",
   "title": "B2B Portal - Telemetry & Battery Health",
   "uid": "b2b-telemetry-battery-health",
-  "version": 2
+  "version": 3
 }

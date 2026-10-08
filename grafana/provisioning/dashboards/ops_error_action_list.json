@@ -23,7 +23,7 @@
       "targets": [
         {
           "format": "table",
-          "rawSql": "SELECT COUNT(*) AS value FROM ops.error_case WHERE status NOT IN ('RESOLVED', 'WONT_FIX');",
+          "rawSql": "SELECT COUNT(*) AS value FROM ops.error_case WHERE tenant_path <@ ${scope:sqlstring}::ltree AND status NOT IN ('RESOLVED', 'WONT_FIX');",
           "refId": "A"
         }
       ]
@@ -40,12 +40,12 @@
       },
       "gridPos": { "h": 5, "w": 8, "x": 8, "y": 0 },
       "id": 2,
-      "title": "Overall Error Rate (24h)",
+      "title": "Overall Error Rate ($day, +07)",
       "type": "stat",
       "targets": [
         {
           "format": "table",
-          "rawSql": "SELECT ROUND(COALESCE(SUM(error_count)::numeric * 100.0 / NULLIF(SUM(total_requests), 0), 0.0), 2) AS value FROM rpt.request_hourly_rollup WHERE bucket_hour >= now() - interval '24 hours';",
+          "rawSql": "SELECT ROUND(count(*) FILTER (WHERE outcome != 'SUCCESS')::numeric * 100 / NULLIF(count(*),0),2) AS value FROM ops.request_log WHERE occurred_at >= (${day:sqlstring}::date::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh') AND occurred_at < ((${day:sqlstring}::date + 1)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh') AND tenant_path <@ ${scope:sqlstring}::ltree;",
           "refId": "A"
         }
       ]
@@ -61,12 +61,12 @@
       },
       "gridPos": { "h": 5, "w": 8, "x": 16, "y": 0 },
       "id": 3,
-      "title": "Spike 02:00 Errors Detected (24h)",
+      "title": "Spike 02:00 Errors Detected ($day, +07)",
       "type": "stat",
       "targets": [
         {
           "format": "table",
-          "rawSql": "SELECT COALESCE(SUM(error_count), 0) AS value FROM rpt.request_hourly_rollup WHERE EXTRACT(HOUR FROM bucket_hour) = 2 AND bucket_hour >= now() - interval '24 hours';",
+          "rawSql": "SELECT count(*) AS value FROM ops.request_log WHERE occurred_at >= (${day:sqlstring}::date::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh') AND occurred_at < ((${day:sqlstring}::date + 1)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh') AND tenant_path <@ ${scope:sqlstring}::ltree AND EXTRACT(HOUR FROM occurred_at AT TIME ZONE 'Asia/Ho_Chi_Minh') = 2 AND outcome != 'SUCCESS';",
           "refId": "A"
         }
       ]
@@ -87,7 +87,7 @@
       "targets": [
         {
           "format": "time_series",
-          "rawSql": "SELECT bucket_hour AS time, p50_duration_ms AS p50, p95_duration_ms AS p95, p99_duration_ms AS p99 FROM rpt.request_hourly_rollup ORDER BY bucket_hour ASC;",
+          "rawSql": "SELECT date_trunc('hour',occurred_at) AS time, percentile_cont(0.50) WITHIN GROUP (ORDER BY duration_ms) AS p50, percentile_cont(0.95) WITHIN GROUP (ORDER BY duration_ms) AS p95, percentile_cont(0.99) WITHIN GROUP (ORDER BY duration_ms) AS p99 FROM ops.request_log WHERE occurred_at >= (${day:sqlstring}::date::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh') AND occurred_at < ((${day:sqlstring}::date + 1)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh') AND tenant_path <@ ${scope:sqlstring}::ltree GROUP BY 1 ORDER BY 1;",
           "refId": "A"
         }
       ]
@@ -108,7 +108,7 @@
       "targets": [
         {
           "format": "time_series",
-          "rawSql": "SELECT bucket_hour AS time, error_count, client_error_4xx, server_error_5xx, timeout_count FROM rpt.request_hourly_rollup ORDER BY bucket_hour ASC;",
+          "rawSql": "SELECT date_trunc('hour',occurred_at) AS time, count(*) FILTER (WHERE outcome != 'SUCCESS') AS error_count, count(*) FILTER (WHERE outcome = 'CLIENT_ERROR') AS client_error_4xx, count(*) FILTER (WHERE outcome = 'SERVER_ERROR') AS server_error_5xx, count(*) FILTER (WHERE outcome = 'TIMEOUT') AS timeout_count FROM ops.request_log WHERE occurred_at >= (${day:sqlstring}::date::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh') AND occurred_at < ((${day:sqlstring}::date + 1)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh') AND tenant_path <@ ${scope:sqlstring}::ltree GROUP BY 1 ORDER BY 1;",
           "refId": "A"
         }
       ]
@@ -123,7 +123,7 @@
       "targets": [
         {
           "format": "table",
-          "rawSql": "SELECT status, COUNT(*) AS case_count FROM ops.error_case GROUP BY status;",
+          "rawSql": "SELECT status, COUNT(*) AS case_count FROM ops.error_case WHERE tenant_path <@ ${scope:sqlstring}::ltree GROUP BY status;",
           "refId": "A"
         }
       ]
@@ -138,7 +138,7 @@
       "targets": [
         {
           "format": "table",
-          "rawSql": "SELECT tenant_path::text AS tenant_path, fingerprint, source, component, error_code, severity, occurrence_count, status, assignee_user_id, due_at, last_seen_at FROM ops.error_case ORDER BY occurrence_count DESC LIMIT 20;",
+          "rawSql": "SELECT tenant_path::text AS tenant_path, fingerprint, source, component, error_code, severity, occurrence_count, status, assignee_user_id, due_at, last_seen_at FROM ops.error_case WHERE tenant_path <@ ${scope:sqlstring}::ltree AND status NOT IN ('RESOLVED', 'WONT_FIX') ORDER BY occurrence_count DESC LIMIT 20;",
           "refId": "A"
         }
       ]
@@ -149,9 +149,13 @@
   "style": "dark",
   "tags": ["b2b", "error", "ops", "j2"],
   "time": { "from": "now-24h", "to": "now" },
+  "templating": { "list": [
+    { "name": "day", "label": "Ngày báo cáo (+07)", "type": "query", "datasource": { "type": "postgres", "uid": "PostgreSQL-B2B" }, "query": "SELECT DISTINCT snapshot_date::text AS __text, snapshot_date::text AS __value FROM rpt.telemetry_daily_rollup ORDER BY __value DESC", "refresh": 1, "multi": false, "includeAll": false, "current": { "text": "2026-09-22", "value": "2026-09-22" } },
+    { "name": "scope", "label": "Tenant scope", "type": "query", "datasource": { "type": "postgres", "uid": "PostgreSQL-B2B" }, "query": "SELECT tenant_path::text AS __text, tenant_path::text AS __value FROM rpt.dim_tenant ORDER BY tenant_path", "refresh": 1, "multi": false, "includeAll": false, "current": { "text": "vn", "value": "vn" } }
+  ] },
   "timepicker": {},
-  "timezone": "browser",
+  "timezone": "Asia/Ho_Chi_Minh",
   "title": "B2B Portal - Operations Error & Action List",
   "uid": "b2b-ops-error-action-list",
-  "version": 2
+  "version": 3
 }
