@@ -107,6 +107,7 @@ public final class PostgresBackfillService implements BackfillUseCase {
         return end;
     }
     private void preconditions(Command c,LocalDate end) {
+        if (c.job().equals("requests")) return; // Independent raw request branch; no fleet/D-1 dependency.
         if (c.job().equals("pipeline")) {
             var previous=jdbc.queryForObject("SELECT max(target_date) FROM ops.job_run_log WHERE job_name='fleet_vehicle_snapshot' AND status='SUCCESS' AND target_date < ?",LocalDate.class,c.from());
             if (previous!=null && !previous.equals(c.from().minusDays(1)))

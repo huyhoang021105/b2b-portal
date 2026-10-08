@@ -128,8 +128,8 @@ public class BeanConfiguration {
 
     @Bean
     public RequestHourlyRollupService requestHourlyRollupService(
-            RequestHourlyRollupRepositoryPort requestHourlyRollupRepositoryPort) {
-        return new RequestHourlyRollupService(requestHourlyRollupRepositoryPort);
+            RequestHourlyRollupRepositoryPort requestHourlyRollupRepositoryPort, JobRunRecorder recorder) {
+        return new RequestHourlyRollupService(requestHourlyRollupRepositoryPort, recorder);
     }
 
     // --- Fleet Context (J1) ---

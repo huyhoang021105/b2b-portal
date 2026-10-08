@@ -5,6 +5,7 @@ import com.company.report.errorcase.domain.RequestHourlyRollup;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 
@@ -13,7 +14,7 @@ public class InMemoryRequestHourlyRollupRepositoryAdapter implements RequestHour
     private final ConcurrentMap<String, RequestHourlyRollup> store = new ConcurrentHashMap<>();
 
     @Override
-    public int executeHourlyRollup(Instant startHour, Instant endHour) {
+    public int executeHourlyRollup(Instant startHour, Instant endHour, UUID jobRunId) {
         return store.size();
     }
 

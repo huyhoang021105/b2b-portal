@@ -16,6 +16,7 @@ import com.company.report.shared.application.port.JobRunHistory;
 import com.company.report.shared.application.port.JobRunRecorder;
 import com.company.report.telemetry.application.port.BuildTelemetryDailyRollupUseCase;
 import com.company.report.telemetry.application.port.BuildTelemetryDailySnapshotUseCase;
+import com.company.report.errorcase.application.usecase.RequestHourlyRollupService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
@@ -85,8 +86,10 @@ public class JobsConfiguration {
             DimTenantRefreshService dim, BuildVehicleDailySnapshotService vehicles, BuildFleetDailyRollupService fleet,
             BuildTelemetryDailySnapshotUseCase snapshots, BuildTelemetryDailyRollupUseCase telemetry,
             BuildOrgDailySnapshotService org, BuildUserDailySnapshotService users,
+            RequestHourlyRollupService requests,
             @Value("${jobs.lock.maximum:PT10M}") String maximum, @Value("${jobs.lock.minimum:PT30S}") String minimum) {
         return new ShedLockedReportPipeline(provider,new DailyReportPipeline(dim,vehicles,fleet,snapshots,telemetry,org,users,
+                requests,
                 Duration.parse(maximum).dividedBy(2),System::nanoTime),
                 recorder,Duration.parse(maximum),Duration.parse(minimum));
     }
@@ -96,6 +99,7 @@ public class JobsConfiguration {
             LockProvider provider,DimTenantRefreshService dim,BuildVehicleDailySnapshotService vehicles,
             BuildFleetDailyRollupService fleet,BuildTelemetryDailySnapshotUseCase snapshots,
             BuildTelemetryDailyRollupUseCase telemetry,BuildOrgDailySnapshotService org,BuildUserDailySnapshotService users,
+            RequestHourlyRollupService requests,
             @Value("${jobs.lock.maximum:PT10M}") String maximum,@Value("${jobs.lock.minimum:PT30S}") String minimum) {
         var tel=java.util.List.of(
             new com.company.report.shared.adapter.out.PostgresBackfillService.Work("telemetry_daily_snapshot",d -> snapshots.buildSnapshot(d,null)),
@@ -107,8 +111,10 @@ public class JobsConfiguration {
         all.addAll(tel);
         all.add(new com.company.report.shared.adapter.out.PostgresBackfillService.Work("org_daily_snapshot",org::build));
         all.add(new com.company.report.shared.adapter.out.PostgresBackfillService.Work("user_daily_snapshot",users::build));
+        var requestJobs=java.util.List.of(new com.company.report.shared.adapter.out.PostgresBackfillService.Work(RequestHourlyRollupService.JOB_NAME,requests::buildDay));
+        all.addAll(requestJobs);
         return new com.company.report.shared.adapter.out.PostgresBackfillService(jdbc,recorder,provider,
-            Duration.parse(maximum),Duration.parse(minimum),java.util.Map.of("telemetry",tel,"pipeline",all));
+            Duration.parse(maximum),Duration.parse(minimum),java.util.Map.of("telemetry",tel,"pipeline",all,"requests",requestJobs));
     }
 
     @Bean
