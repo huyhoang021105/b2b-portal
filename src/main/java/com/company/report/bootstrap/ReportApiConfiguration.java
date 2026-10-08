@@ -1,5 +1,8 @@
 package com.company.report.bootstrap;
 
+import com.company.report.fleet.adapter.out.PostgresVehicleListQueryAdapter;
+import com.company.report.fleet.application.port.VehicleListQueryPort;
+import com.company.report.fleet.application.usecase.VehicleListService;
 import com.company.report.identityreport.adapter.out.PostgresOrgOverviewQueryAdapter;
 import com.company.report.identityreport.application.port.OrgOverviewQueryPort;
 import com.company.report.identityreport.application.usecase.OrgOverviewService;
@@ -28,6 +31,13 @@ public class ReportApiConfiguration {
                 .<ReportMetaReader>map(PostgresReportMetaReader::new)
                 .orElseGet(() -> (job, day) -> Optional.empty());
         return new ReportMetaService(reader, Clock.systemUTC());
+    }
+
+    @Bean
+    public VehicleListService vehicleListService(Optional<JdbcTemplate> jdbcTemplate) {
+        return new VehicleListService(jdbcTemplate
+                .<VehicleListQueryPort>map(jdbc -> new PostgresVehicleListQueryAdapter(jdbc, QUERY_TIMEOUT_SECONDS))
+                .orElseGet(() -> (day, filter, over, status, sort, after, limit) -> List.of()));
     }
 
     @Bean
