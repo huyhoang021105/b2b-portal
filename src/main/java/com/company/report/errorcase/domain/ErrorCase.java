@@ -74,6 +74,10 @@ public class ErrorCase {
     public Instant getLastSeenAt() { return lastSeenAt; }
 
     public ErrorCase withOccurrence(Instant occurredAt) {
+        return withOccurrence(occurredAt, severity);
+    }
+
+    public ErrorCase withOccurrence(Instant occurredAt, ErrorSeverity incomingSeverity) {
         Objects.requireNonNull(occurredAt, "occurredAt must not be null");
         ErrorCaseStatus newStatus = (this.status == ErrorCaseStatus.RESOLVED || this.status == ErrorCaseStatus.WONT_FIX)
                 ? ErrorCaseStatus.REOPENED
@@ -86,7 +90,7 @@ public class ErrorCase {
                 this.source,
                 this.component,
                 this.errorCode,
-                this.severity,
+                incomingSeverity != null && incomingSeverity.ordinal() < severity.ordinal() ? incomingSeverity : severity,
                 newStatus,
                 this.occurrenceCount + 1,
                 newFirstSeenAt,

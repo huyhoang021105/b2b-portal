@@ -86,16 +86,21 @@ class ErrorCaseOperationsIntegrationTest {
         service.update(c.getId(),clear);
         assertNull(query.findAll().get(0).getAssigneeUserId()); assertNull(query.findAll().get(0).getResolutionNote());
     }
-    @Test void auditFailureRollsBackCaseCommandAndRawIngest() {
+    @Test void auditFailureRollsBackCaseCommandButKeepsRawForRetry() {
         ingest.save(event("VEHICLE_COMMAND","")); var c = query.findAll().get(0);
         jdbc.execute("CREATE FUNCTION ops.reject_case_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'audit unavailable'; END $$");
         jdbc.execute("CREATE TRIGGER reject_case_audit BEFORE INSERT ON ops.error_case_audit FOR EACH ROW EXECUTE FUNCTION ops.reject_case_audit()");
         try {
             assertThrows(DataAccessException.class,() -> service.update(c.getId(),change(ErrorCaseStatus.ACKNOWLEDGED)));
             assertEquals(ErrorCaseStatus.NEW,query.findAll().get(0).getStatus()); assertEquals(0,count("error_case_command"));
-            assertThrows(DataAccessException.class,() -> ingest.save(event("VEHICLE_COMMAND","")));
+            var retry = event("VEHICLE_COMMAND","");
+            assertTrue(ingest.save(retry));
             assertEquals(1,query.findAll().get(0).getOccurrenceCount());
-            assertEquals(1,count("ingest_event")); assertEquals(1,count("error_case_event"));
+            assertEquals(2,count("ingest_event")); assertEquals(2,count("error_case_event"));
+            assertEquals("FAILED",jdbc.queryForObject("SELECT disposition FROM ops.error_case_event WHERE event_id = ?",String.class,retry.eventId()));
+            jdbc.execute("ALTER TABLE ops.error_case_audit DISABLE TRIGGER reject_case_audit");
+            assertFalse(ingest.save(retry)); assertFalse(ingest.save(retry));
+            assertEquals(2,query.findAll().get(0).getOccurrenceCount()); assertEquals(2,count("error_case_audit"));
         } finally {
             jdbc.execute("DROP TRIGGER reject_case_audit ON ops.error_case_audit");
             jdbc.execute("DROP FUNCTION ops.reject_case_audit()");
@@ -105,7 +110,7 @@ class ErrorCaseOperationsIntegrationTest {
         for (int retries : new int[]{2,3}) ingest.save(event("OUTBOX_EVENT",",\"status\":\"FAILED\",\"retry_count\":" + retries));
         ingest.save(event("OUTBOX_EVENT",",\"status\":\"SUCCEEDED\",\"retry_count\":4"));
         ingest.save(event("OUTBOX_EVENT","")); assertEquals(0,count("error_case"));
-        var exhausted = event("OUTBOX_EVENT",",\"status\":\"FAILED\",\"retry_count\":4");
+        var exhausted = event("OUTBOX_EVENT",",\"status\":\"failed\",\"retry_count\":4");
         assertTrue(ingest.save(exhausted)); assertFalse(ingest.save(exhausted));
         assertEquals(1,count("error_case")); assertEquals(1,query.findAll().get(0).getOccurrenceCount());
         assertEquals(4,jdbc.queryForObject("SELECT count(*) FROM ops.error_case_event WHERE disposition = 'IGNORED'",Integer.class));
@@ -114,20 +119,50 @@ class ErrorCaseOperationsIntegrationTest {
         ExecutorService pool = Executors.newFixedThreadPool(8);
         try {
             var tasks = new ArrayList<Callable<Boolean>>();
-            for (int i = 0; i < 20; i++) { var e = event("VEHICLE_COMMAND",""); tasks.add(() -> ingest.save(e)); }
+            for (int i = 0; i < 20; i++) {
+                var original = event("VEHICLE_COMMAND","");
+                var e = new IngestEvent(original.eventId(),original.occurredAt(),original.eventType(),
+                        i % 2 == 0 ? "vn.team" : "vn.other",original.payloadJson());
+                tasks.add(() -> ingest.save(e));
+            }
             for (var result : pool.invokeAll(tasks)) assertTrue(result.get());
         } finally { pool.shutdownNow(); }
-        assertEquals(1,count("error_case")); assertEquals(20,query.findAll().get(0).getOccurrenceCount());
+        assertEquals(2,count("error_case")); query.findAll().forEach(c -> assertEquals(10,c.getOccurrenceCount()));
         assertEquals(20,count("error_case_event")); assertEquals(20,count("error_case_audit"));
     }
-    @Test void invalidPayloadAndMissingTenantCalendarLeaveNoRawOrCaseRows() {
+    @Test void invalidPayloadAndMissingTenantCalendarAreRetainedWithSanitizedFailureReasons() {
         var bad = event("OUTBOX_EVENT",",\"retry_count\":2.5");
-        assertThrows(IllegalArgumentException.class,() -> ingest.save(bad));
+        assertTrue(ingest.save(bad));
         var severity = event("VEHICLE_COMMAND",",\"severity\":\"SECRET123\"");
-        assertEquals("invalid severity",assertThrows(IllegalArgumentException.class,() -> ingest.save(severity)).getMessage());
+        assertTrue(ingest.save(severity));
         var valid = event("VEHICLE_COMMAND","");
         var noCalendar = new IngestEvent(valid.eventId(),valid.occurredAt(),valid.eventType(),"unknown.team",valid.payloadJson());
-        assertThrows(IllegalStateException.class,() -> ingest.save(noCalendar));
-        assertEquals(0,count("ingest_event")); assertEquals(0,count("error_case_event")); assertEquals(0,count("error_case"));
+        assertTrue(ingest.save(noCalendar));
+        var numericResource = event("VEHICLE_COMMAND",",\"resource_id\":42"); assertTrue(ingest.save(numericResource));
+        assertEquals(4,count("ingest_event")); assertEquals(4,count("error_case_event")); assertEquals(0,count("error_case"));
+        assertEquals(3,jdbc.queryForObject("SELECT count(*) FROM ops.error_case_event WHERE disposition='FAILED' AND reason='INVALID_ERROR_PAYLOAD'",Integer.class));
+        assertEquals("ERROR_CASE_CONFIGURATION",jdbc.queryForObject("SELECT reason FROM ops.error_case_event WHERE event_id=?",String.class,noCalendar.eventId()));
+    }
+    @Test void separatesTenantsAndPromotesSeverityWithoutExtendingSla() throws Exception {
+        var p3 = event("VEHICLE_COMMAND",",\"severity\":\"P3\""); ingest.save(p3);
+        var before = query.findAll().get(0);
+        var other = new IngestEvent(UUID.randomUUID(),p3.occurredAt(),p3.eventType(),"vn.other",p3.payloadJson());
+        assertTrue(ingest.save(other)); assertEquals(2,count("error_case"));
+        var p1 = event("VEHICLE_COMMAND",""); ingest.save(p1); assertFalse(ingest.save(p1));
+        var promoted = query.findAll().stream().filter(c -> c.getTenantPath().equals("vn.team")).findFirst().orElseThrow();
+        assertEquals(before.getId(),promoted.getId()); assertEquals(2,promoted.getOccurrenceCount());
+        assertEquals(ErrorSeverity.P1,promoted.getSeverity()); assertTrue(promoted.getDueAt().isBefore(before.getDueAt()));
+        assertEquals(sla.dueAt("vn.team",ErrorSeverity.P1,p3.occurredAt()),promoted.getDueAt());
+        // A duplicate with a different tenant, payload and type must replay the canonical stored event.
+        assertFalse(ingest.save(new IngestEvent(p3.eventId(),p3.occurredAt(),EventType.TELEMETRY_PING,"vn.other","{}")));
+        assertEquals(2,count("error_case")); assertEquals(3,count("error_case_audit"));
+        assertEquals(1,jdbc.queryForObject("SELECT occurrence_count FROM ops.error_case WHERE tenant_path='vn.other'::ltree",Integer.class));
+    }
+    @Test void callerRollbackDoesNotUndoCommittedRawOrCaseProcessing() {
+        var outer = new org.springframework.transaction.support.TransactionTemplate(new DataSourceTransactionManager(jdbc.getDataSource()));
+        var e = event("VEHICLE_COMMAND","");
+        outer.executeWithoutResult(status -> { assertTrue(ingest.save(e)); status.setRollbackOnly(); });
+        assertEquals(1,count("ingest_event")); assertEquals(1,count("error_case_event")); assertEquals(1,count("error_case_audit"));
+        assertFalse(ingest.save(e)); assertEquals(1,query.findAll().get(0).getOccurrenceCount());
     }
 }
