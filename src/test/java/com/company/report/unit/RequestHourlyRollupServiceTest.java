@@ -3,6 +3,7 @@ package com.company.report.unit;
 import com.company.report.errorcase.adapter.out.InMemoryRequestHourlyRollupRepositoryAdapter;
 import com.company.report.errorcase.application.usecase.RequestHourlyRollupService;
 import com.company.report.errorcase.domain.RequestHourlyRollup;
+import com.company.report.shared.adapter.out.InMemoryJobRunRecorder;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -21,7 +22,7 @@ class RequestHourlyRollupServiceTest {
     @BeforeEach
     void setUp() {
         repositoryAdapter = new InMemoryRequestHourlyRollupRepositoryAdapter();
-        service = new RequestHourlyRollupService(repositoryAdapter);
+        service = new RequestHourlyRollupService(repositoryAdapter, new InMemoryJobRunRecorder());
     }
 
     @Test

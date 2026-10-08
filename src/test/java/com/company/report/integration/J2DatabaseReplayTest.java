@@ -70,7 +70,7 @@ class J2DatabaseReplayTest {
                     """.formatted(revision, revision == 1 ? 90 : 70), revision);
         }
         var recorder = new PostgresJobRunRecorder(jdbc);
-        var request = new RequestHourlyRollupService(new PostgresRequestHourlyRollupRepositoryAdapter(jdbc));
+        var request = new RequestHourlyRollupService(new PostgresRequestHourlyRollupRepositoryAdapter(jdbc), recorder);
         var snapshots = new BuildTelemetryDailySnapshotService(new PostgresTelemetrySnapshotRepositoryAdapter(jdbc), recorder);
         var rollups = new BuildTelemetryDailyRollupService(new PostgresTelemetryRollupRepositoryAdapter(jdbc), recorder);
         // Execution metadata may change; compare every grain and business metric, not IDs/timestamps/run IDs.
@@ -123,7 +123,8 @@ class J2DatabaseReplayTest {
             assertEquals(expectedSnapshots, snapshotRows);
             assertEquals(expectedRollups, rollupRows);
         }
-        assertEquals(6, jdbc.queryForObject("SELECT count(*) FROM ops.job_run_log WHERE status = 'SUCCESS'", Integer.class));
+        assertEquals(9, jdbc.queryForObject("SELECT count(*) FROM ops.job_run_log WHERE status = 'SUCCESS'", Integer.class));
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM rpt.request_hourly_rollup r LEFT JOIN ops.job_run_log l ON l.run_id=r.job_run_id WHERE l.status IS DISTINCT FROM 'SUCCESS' OR l.job_name <> 'request_hourly_rollup'", Integer.class));
         assertEquals(2, jdbc.queryForObject("SELECT count(*) FROM ops.ingest_event", Integer.class));
         assertEquals(8, jdbc.queryForObject("SELECT count(*) FROM ops.request_log", Integer.class));
         assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM rpt.telemetry_daily_snapshot WHERE snapshot_date = ?", Integer.class, day.plusDays(1)));

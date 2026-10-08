@@ -16,6 +16,7 @@ import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -39,15 +40,17 @@ class PostgresRequestHourlyRollupRepositoryAdapterTest {
     void testExecuteHourlyRollup() {
         Instant startHour = Instant.parse("2026-09-24T10:00:00Z");
         Instant endHour = Instant.parse("2026-09-24T11:00:00Z");
+        UUID run = UUID.randomUUID();
 
-        when(jdbcTemplate.update(anyString(), any(Timestamp.class), any(Timestamp.class))).thenReturn(15);
+        when(jdbcTemplate.update(anyString(), eq(run), any(Timestamp.class), any(Timestamp.class))).thenReturn(15);
 
-        int rows = adapter.executeHourlyRollup(startHour, endHour);
+        int rows = adapter.executeHourlyRollup(startHour, endHour, run);
 
         assertEquals(15, rows);
         ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
         verify(jdbcTemplate).update(
                 sqlCaptor.capture(),
+                eq(run),
                 eq(Timestamp.from(startHour)),
                 eq(Timestamp.from(endHour))
         );
