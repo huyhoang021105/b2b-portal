@@ -72,3 +72,12 @@ jobs:
   lock:
     maximum: ${JOBS_LOCK_MAXIMUM:PT10M}
     minimum: ${JOBS_LOCK_MINIMUM:PT30S}
+
+# Freshness watchdog (GET /_meta/freshness, rules F1-F3). scheduled-at must match jobs.scheduler.cron.
+alerts:
+  freshness:
+    zone: ${ALERTS_FRESHNESS_ZONE:Asia/Ho_Chi_Minh}
+    scheduled-at: ${ALERTS_FRESHNESS_SCHEDULED_AT:02:00}
+    start-grace: ${ALERTS_FRESHNESS_START_GRACE:PT30M}
+    sla: ${ALERTS_FRESHNESS_SLA:PT2H}
+    jobs: report_write_pipeline,fleet_vehicle_snapshot,fleet_daily_rollup,telemetry_daily_snapshot,telemetry_daily_rollup,org_daily_snapshot,user_daily_snapshot
