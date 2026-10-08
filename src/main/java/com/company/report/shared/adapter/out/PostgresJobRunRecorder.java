@@ -10,14 +10,19 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * {@link JobRunRecorder} on {@code ops.job_run_log}. No @Transactional: every statement
- * auto-commits, so the log row survives even when the job's own work rolls back.
+ * Each call commits in REQUIRES_NEW so a failed data transaction retains its audit.
  */
 public class PostgresJobRunRecorder implements JobRunRecorder {
 
+    private static final ThreadLocal<java.util.Map<String,Object>> CONTEXT = ThreadLocal.withInitial(java.util.Map::of);
+    public static <T> T withContext(java.util.Map<String,Object> context, java.util.function.Supplier<T> work) {
+        var prior = CONTEXT.get(); CONTEXT.set(context);
+        try { return work.get(); } finally { CONTEXT.set(prior); }
+    }
+
     private static final String START_SQL = """
-            INSERT INTO ops.job_run_log (job_name, target_date, status)
-            VALUES (:jobName, :targetDate, 'RUNNING')
+            INSERT INTO ops.job_run_log (job_name, target_date, status, metadata)
+            VALUES (:jobName, :targetDate, 'RUNNING', :metadata::jsonb)
             RETURNING run_id
             """;
 
@@ -36,9 +41,14 @@ public class PostgresJobRunRecorder implements JobRunRecorder {
             """;
 
     private final NamedParameterJdbcTemplate jdbc;
+    private final org.springframework.transaction.support.TransactionTemplate transaction;
+    private final com.fasterxml.jackson.databind.ObjectMapper json = new com.fasterxml.jackson.databind.ObjectMapper();
 
     public PostgresJobRunRecorder(JdbcTemplate jdbcTemplate) {
         this.jdbc = new NamedParameterJdbcTemplate(jdbcTemplate);
+        transaction = new org.springframework.transaction.support.TransactionTemplate(
+                new org.springframework.jdbc.datasource.DataSourceTransactionManager(jdbcTemplate.getDataSource()));
+        transaction.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
     @Override
@@ -46,12 +56,33 @@ public class PostgresJobRunRecorder implements JobRunRecorder {
         MapSqlParameterSource params = new MapSqlParameterSource()
                 .addValue("jobName", Objects.requireNonNull(jobName, "jobName"))
                 .addValue("targetDate", Objects.requireNonNull(targetDate, "targetDate"));
-        return jdbc.queryForObject(START_SQL, params, UUID.class);
+        try { params.addValue("metadata", json.writeValueAsString(CONTEXT.get())); }
+        catch (com.fasterxml.jackson.core.JsonProcessingException ex) { throw new IllegalStateException("Invalid run context",ex); }
+        return transaction.execute(status -> jdbc.queryForObject(START_SQL, params, UUID.class));
+    }
+
+    @Override public void metadata(UUID runId, java.util.Map<String,Object> context) {
+        final String encoded;
+        try { encoded = json.writeValueAsString(context); }
+        catch (com.fasterxml.jackson.core.JsonProcessingException ex) { throw new IllegalArgumentException("Invalid job metadata",ex); }
+        transaction.executeWithoutResult(status -> {
+            if (jdbc.update("UPDATE ops.job_run_log SET metadata = COALESCE(metadata,'{}'::jsonb) || :context::jsonb WHERE run_id = :run",
+                    new MapSqlParameterSource().addValue("context",encoded).addValue("run",runId)) != 1)
+                throw new IllegalStateException("Unknown job run");
+        });
     }
 
     @Override
     public void succeed(UUID runId, int recordsProcessed) {
-        finish(runId, "SUCCESS", recordsProcessed, null);
+        if (org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()) {
+            org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                new org.springframework.transaction.support.TransactionSynchronization() {
+                    @Override public void afterCommit() { finish(runId,"SUCCESS",recordsProcessed,null); }
+                    @Override public void afterCompletion(int state) {
+                        if (state != STATUS_COMMITTED) finish(runId,"FAILED",0,"data transaction rolled back");
+                    }
+                });
+        } else finish(runId, "SUCCESS", recordsProcessed, null);
     }
 
     @Override
@@ -65,7 +96,7 @@ public class PostgresJobRunRecorder implements JobRunRecorder {
                 .addValue("status", status)
                 .addValue("records", records)
                 .addValue("errorMessage", errorMessage);
-        if (jdbc.update(FINISH_SQL, params) != 1) {
+        if (transaction.execute(tx -> jdbc.update(FINISH_SQL, params)) != 1) {
             throw new IllegalStateException("job run " + runId + " is not RUNNING, cannot mark it " + status);
         }
     }

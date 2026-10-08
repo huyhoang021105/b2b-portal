@@ -32,6 +32,8 @@ public class BuildTelemetryDailyRollupService implements BuildTelemetryDailyRoll
         UUID runId = managedRun ? jobRunRecorder.start(JOB_NAME, snapshotDate) : jobRunId;
         int rows;
         try {
+            var context = repositoryPort.executionMetadata(snapshotDate);
+            if (!context.isEmpty()) jobRunRecorder.metadata(runId, context);
             rows = repositoryPort.executeRollup(snapshotDate, runId);
             if (managedRun) {
                 jobRunRecorder.succeed(runId, rows);

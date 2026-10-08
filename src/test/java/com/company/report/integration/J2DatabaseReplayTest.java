@@ -59,15 +59,15 @@ class J2DatabaseReplayTest {
                     FROM rpt.dim_tenant WHERE tenant_path = 'vn.xanh_ha_noi.cau_giay'
                     """, day.toString(), vehicle, vehicle);
         }
-        // Measurement is on D, reception on D+1; source revisions are supplied by this fixture.
+        // Both source versions arrive before the first build: only the selected daily result is materialized.
         for (int revision = 1; revision <= 2; revision++) {
             jdbc.update("""
                     INSERT INTO ops.ingest_event (event_id, occurred_at, event_type, tenant_path, payload, created_at)
                     VALUES (?::uuid, '2026-09-22T23:59:00+07'::timestamptz, 'telemetry.ping',
-                        'vn.xanh_ha_noi.cau_giay', ?::jsonb, '2026-09-23T01:00:00+07'::timestamptz)
+                        'vn.xanh_ha_noi.cau_giay', ?::jsonb, ('2026-09-23T01:00:00+07'::timestamptz + (? * interval '1 second')))
                     """, UUID.randomUUID().toString(), """
                     {"vehicle_id":1001,"revision":%d,"odometer":15000,"soh":%d,"cell_temp_max":60,"data_status":"COMPLETE"}
-                    """.formatted(revision, revision == 1 ? 90 : 70));
+                    """.formatted(revision, revision == 1 ? 90 : 70), revision);
         }
         var recorder = new PostgresJobRunRecorder(jdbc);
         var request = new RequestHourlyRollupService(new PostgresRequestHourlyRollupRepositoryAdapter(jdbc));
@@ -77,7 +77,7 @@ class J2DatabaseReplayTest {
         List<Map<String, Object>> expectedRequests = null, expectedSnapshots = null, expectedRollups = null;
         for (int run = 0; run < 3; run++) {
             assertEquals(4, request.aggregateHourlyRollup(hour, hour.plusSeconds(3600)));
-            assertEquals(2, snapshots.buildSnapshot(day));
+            assertEquals(run == 0 ? 1 : 0, snapshots.buildSnapshot(day));
             assertEquals(7, rollups.buildRollup(day));
             var requests = jdbc.queryForList("""
                     SELECT bucket_hour, component, route_template, error_category, total_requests, error_count,
@@ -113,8 +113,8 @@ class J2DatabaseReplayTest {
                 assertEquals(new BigDecimal("70.00"), root.get("avg_soh_pct"));
                 assertEquals(1, root.get("vehicles_soh_below_80"));
                 assertEquals(1, root.get("vehicles_temp_alert"));
-                assertEquals(List.of(1, 2), snapshotRows.stream().map(r -> r.get("revision")).toList());
-                assertEquals(List.of(new BigDecimal("90.00"), new BigDecimal("70.00")),
+                assertEquals(List.of(1), snapshotRows.stream().map(r -> r.get("revision")).toList());
+                assertEquals(List.of(new BigDecimal("70.00")),
                         snapshotRows.stream().map(r -> r.get("soh_pct_last")).toList());
                 assertTrue(snapshotRows.stream().allMatch(r -> day.equals(((java.sql.Date) r.get("snapshot_date")).toLocalDate())
                         && r.get("vehicle_id").equals(1001L) && r.get("data_status").equals("COMPLETE")));

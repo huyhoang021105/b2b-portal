@@ -18,6 +18,16 @@ public class InMemoryJobRunRecorder implements JobRunRecorder {
 
     private final Map<UUID, JobRunEntry> runs = new ConcurrentHashMap<>();
 
+    private final Map<UUID, Map<String, Object>> contexts = new ConcurrentHashMap<>();
+    @Override public void metadata(UUID runId, Map<String, Object> context) {
+        if (!runs.containsKey(runId)) throw new IllegalStateException("Unknown job run");
+        contexts.compute(runId, (id, old) -> {
+            var merged = new java.util.HashMap<String,Object>(old == null ? Map.of() : old);
+            merged.putAll(context); return Map.copyOf(merged);
+        });
+    }
+    public Map<String,Object> getMetadata(UUID runId) { return contexts.getOrDefault(runId,Map.of()); }
+
     @Override
     public UUID start(String jobName, LocalDate targetDate) {
         Objects.requireNonNull(jobName, "jobName must not be null");

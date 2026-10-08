@@ -13,6 +13,9 @@ public interface JobRunRecorder {
     /** Opens a RUNNING row and returns its run id. */
     UUID start(String jobName, LocalDate targetDate);
 
+    /** Merge execution context into the durable run log. */
+    void metadata(UUID runId, java.util.Map<String, Object> context);
+
     /** RUNNING → SUCCESS. Throws {@link IllegalStateException} if the run is not RUNNING. */
     void succeed(UUID runId, int recordsProcessed);
 
