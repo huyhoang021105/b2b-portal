@@ -5,6 +5,7 @@ import com.company.report.errorcase.domain.*;
 import com.fasterxml.jackson.databind.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -22,6 +23,7 @@ public class PostgresErrorCaseCommands implements ErrorCaseCommandRepository {
     public PostgresErrorCaseCommands(JdbcTemplate jdbc, PlatformTransactionManager manager, ObjectMapper json) {
         this.jdbc = jdbc; this.tx = new TransactionTemplate(manager); this.json = json.copy().disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
                 .setPropertyNamingStrategy(PropertyNamingStrategies.LOWER_CAMEL_CASE);
+        this.tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
     @Override public ErrorCase update(String id, ErrorCaseChange change, Instant now) {
         String hash = hash(encode(Arrays.asList(id, change.status(), change.assigneeSpecified(), change.assignee(),
@@ -49,24 +51,33 @@ public class PostgresErrorCaseCommands implements ErrorCaseCommandRepository {
     }
     @Override public boolean accept(ErrorOccurrence event, ErrorCaseSla sla) {
         return Boolean.TRUE.equals(tx.execute(status -> {
-            int inserted = jdbc.update("INSERT INTO ops.error_case_event(event_id, disposition) VALUES (?, ?) ON CONFLICT DO NOTHING",
+            int inserted = jdbc.update("""
+                    INSERT INTO ops.error_case_event(event_id, disposition) VALUES (?, ?)
+                    ON CONFLICT (event_id) DO UPDATE SET disposition = EXCLUDED.disposition,
+                        reason = NULL, handled_at = clock_timestamp()
+                    WHERE ops.error_case_event.disposition = 'FAILED'
+                    """,
                     event.eventId(), event.actionable() ? "APPLIED" : "IGNORED");
             if (inserted == 0 || !event.actionable()) return false;
             lock("fingerprint:" + event.fingerprint());
-            var rows = jdbc.query("SELECT " + COLUMNS + " FROM ops.error_case WHERE fingerprint = ? "
+            var rows = jdbc.query("SELECT " + COLUMNS + " FROM ops.error_case WHERE tenant_path = ?::ltree AND fingerprint = ? "
                     + "ORDER BY (status NOT IN ('RESOLVED','WONT_FIX')) DESC, last_seen_at DESC, id DESC LIMIT 1 FOR UPDATE",
-                    PostgresErrorCaseRepositoryAdapter.ROW_MAPPER, event.fingerprint());
+                    PostgresErrorCaseRepositoryAdapter.ROW_MAPPER, event.tenantPath(), event.fingerprint());
             ErrorCase before = rows.isEmpty() ? null : rows.get(0);
-            ErrorCase after = ErrorCaseDetector.apply(before, event.source(), event.component(), event.errorCode(),
-                    event.resourceType(), event.resourceId(), event.severity(), event.occurredAt());
+            ErrorCase after = ErrorCaseDetector.apply(before, event);
             String tenant = before != null && before.getTenantPath() != null ? before.getTenantPath() : event.tenantPath();
             Instant deadline = before == null || before.getDueAt() == null || before.getStatus().isClosed()
                     ? sla.dueAt(tenant, after.getSeverity(), before != null && before.getStatus().isClosed()
                         ? event.receivedAt() : after.getFirstSeenAt()) : before.getDueAt();
+            if (before != null && !before.getStatus().isClosed() && before.getSeverity() != after.getSeverity())
+                deadline = deadline.isBefore(sla.dueAt(tenant, after.getSeverity(), after.getFirstSeenAt()))
+                        ? deadline : sla.dueAt(tenant, after.getSeverity(), after.getFirstSeenAt());
             after = after.withSla(tenant, deadline);
             save(after, event);
             jdbc.update("UPDATE ops.error_case_event SET case_id = ? WHERE event_id = ?", after.getId(), event.eventId());
-            audit(before, after, event.eventId(), "EVENT", "error-consumer", null, hash(event.eventId().toString()));
+            boolean repairing = jdbc.queryForObject("SELECT count(*) FROM ops.error_case_audit WHERE kind='EVENT' AND request_id=?",
+                    Integer.class, event.eventId()) > 0;
+            audit(before, after, event.eventId(), repairing ? "REPAIR" : "EVENT", "error-consumer", null, hash(event.eventId().toString()));
             return true;
         }));
     }
@@ -77,7 +88,8 @@ public class PostgresErrorCaseCommands implements ErrorCaseCommandRepository {
                 severity, status, occurrence_count, first_seen_at, last_seen_at, tenant_path, assignee_user_id,
                 resolution_note, due_at, resolved_at, resolved_by, resource_type, resource_id)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::ltree, ?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT (id) DO UPDATE SET status = EXCLUDED.status, occurrence_count = EXCLUDED.occurrence_count,
+            ON CONFLICT (id) DO UPDATE SET status = EXCLUDED.status, severity = EXCLUDED.severity,
+                occurrence_count = EXCLUDED.occurrence_count,
                 first_seen_at = EXCLUDED.first_seen_at, last_seen_at = EXCLUDED.last_seen_at,
                 tenant_path = EXCLUDED.tenant_path, assignee_user_id = EXCLUDED.assignee_user_id,
                 assigned_at = CASE WHEN ops.error_case.assignee_user_id IS DISTINCT FROM EXCLUDED.assignee_user_id

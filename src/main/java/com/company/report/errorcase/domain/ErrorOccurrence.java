@@ -18,9 +18,9 @@ public record ErrorOccurrence(UUID eventId, Instant occurredAt, Instant received
     }
     public boolean actionable() {
         return !"OUTBOX_EVENT".equalsIgnoreCase(source)
-                || ("FAILED".equals(sourceStatus) && retryCount != null && retryCount > retryLimit);
+                || ("FAILED".equalsIgnoreCase(sourceStatus) && retryCount != null && retryCount > retryLimit);
     }
     public String fingerprint() {
-        return ErrorCaseDetector.computeFingerprint(source, component, errorCode, resourceType, resourceId);
+        return ErrorCaseDetector.computeFingerprint(tenantPath, source, component, errorCode, resourceType, resourceId);
     }
 }
