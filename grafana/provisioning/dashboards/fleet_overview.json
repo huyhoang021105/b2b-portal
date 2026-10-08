@@ -12,12 +12,12 @@
       "fieldConfig": { "defaults": { "color": { "mode": "palette-classic" }, "mappings": [] }, "overrides": [] },
       "gridPos": { "h": 6, "w": 8, "x": 0, "y": 0 },
       "id": 1,
-      "title": "Total Vehicles (Latest)",
+      "title": "Total Vehicles ($day / $scope)",
       "type": "stat",
       "targets": [
         {
           "format": "table",
-          "rawSql": "SELECT total_vehicles AS value FROM rpt.fleet_daily_rollup WHERE scope_path = 'vn' ORDER BY snapshot_date DESC LIMIT 1;",
+          "rawSql": "SELECT total_vehicles AS value FROM rpt.fleet_daily_rollup WHERE scope_path = ${scope:sqlstring}::ltree AND snapshot_date = ${day:sqlstring}::date;",
           "refId": "A"
         }
       ]
@@ -32,7 +32,7 @@
       "targets": [
         {
           "format": "table",
-          "rawSql": "SELECT operational_count, maintenance_count, retired_count FROM rpt.fleet_daily_rollup WHERE scope_path = 'vn' ORDER BY snapshot_date DESC LIMIT 1;",
+          "rawSql": "SELECT operational_count, maintenance_count, retired_count FROM rpt.fleet_daily_rollup WHERE scope_path = ${scope:sqlstring}::ltree AND snapshot_date = ${day:sqlstring}::date;",
           "refId": "A"
         }
       ]
@@ -47,7 +47,7 @@
       "targets": [
         {
           "format": "table",
-          "rawSql": "SELECT unassigned_over_7d AS value FROM rpt.fleet_daily_rollup WHERE scope_path = 'vn' ORDER BY snapshot_date DESC LIMIT 1;",
+          "rawSql": "SELECT unassigned_over_7d AS value FROM rpt.fleet_daily_rollup WHERE scope_path = ${scope:sqlstring}::ltree AND snapshot_date = ${day:sqlstring}::date;",
           "refId": "A"
         }
       ]
@@ -58,9 +58,13 @@
   "style": "dark",
   "tags": ["b2b", "fleet", "j1"],
   "time": { "from": "now-7d", "to": "now" },
+  "templating": { "list": [
+    { "name": "day", "label": "Ngày báo cáo (+07)", "type": "query", "datasource": { "type": "postgres", "uid": "PostgreSQL-B2B" }, "query": "SELECT DISTINCT snapshot_date::text AS __text, snapshot_date::text AS __value FROM rpt.telemetry_daily_rollup ORDER BY __value DESC", "refresh": 1, "multi": false, "includeAll": false, "current": { "text": "2026-09-22", "value": "2026-09-22" } },
+    { "name": "scope", "label": "Tenant scope", "type": "query", "datasource": { "type": "postgres", "uid": "PostgreSQL-B2B" }, "query": "SELECT tenant_path::text AS __text, tenant_path::text AS __value FROM rpt.dim_tenant ORDER BY tenant_path", "refresh": 1, "multi": false, "includeAll": false, "current": { "text": "vn", "value": "vn" } }
+  ] },
   "timepicker": {},
-  "timezone": "browser",
+  "timezone": "Asia/Ho_Chi_Minh",
   "title": "B2B Portal - Fleet & Organization Overview",
   "uid": "b2b-fleet-overview",
-  "version": 1
+  "version": 2
 }
