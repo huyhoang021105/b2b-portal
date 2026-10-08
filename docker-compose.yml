@@ -31,6 +31,11 @@ services:
       DB_USER: ${DB_USER:-b2b_portal}
       DB_PASSWORD: ${DB_PASSWORD:-postgres}
       SPRING_FLYWAY_ENABLED: "true"
+      # Week 4 operations, all off by default: empty tokens keep every write endpoint closed (401).
+      JOBS_SCHEDULER_ENABLED: ${JOBS_SCHEDULER_ENABLED:-false}
+      JOBS_REPLAY_ENABLED: ${JOBS_REPLAY_ENABLED:-false}
+      BACKFILL_TOKEN: ${BACKFILL_TOKEN:-}
+      ERROR_CASE_WRITE_TOKEN: ${ERROR_CASE_WRITE_TOKEN:-}
     ports:
       - "${SERVER_PORT:-8080}:8080"
     depends_on:
