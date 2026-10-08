@@ -1,5 +1,8 @@
 package com.company.report.bootstrap;
 
+import com.company.report.identityreport.adapter.out.PostgresOrgOverviewQueryAdapter;
+import com.company.report.identityreport.application.port.OrgOverviewQueryPort;
+import com.company.report.identityreport.application.usecase.OrgOverviewService;
 import com.company.report.shared.adapter.out.PostgresReportMetaReader;
 import com.company.report.shared.application.ReportMetaService;
 import com.company.report.shared.application.port.ReportMetaReader;
@@ -8,11 +11,15 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.time.Clock;
+import java.util.List;
 import java.util.Optional;
 
-/** Shared pieces of the J1 report API (meta of every response). */
+/** J1 report API: meta of every response, org-overview. */
 @Configuration
 public class ReportApiConfiguration {
+
+    /** Report queries running longer are cancelled and answered with 503. */
+    static final int QUERY_TIMEOUT_SECONDS = 5;
 
     // No DataSource (context smoke test): every day reads as never built.
     @Bean
@@ -21,5 +28,12 @@ public class ReportApiConfiguration {
                 .<ReportMetaReader>map(PostgresReportMetaReader::new)
                 .orElseGet(() -> (job, day) -> Optional.empty());
         return new ReportMetaService(reader, Clock.systemUTC());
+    }
+
+    @Bean
+    public OrgOverviewService orgOverviewService(Optional<JdbcTemplate> jdbcTemplate) {
+        return new OrgOverviewService(jdbcTemplate
+                .<OrgOverviewQueryPort>map(jdbc -> new PostgresOrgOverviewQueryAdapter(jdbc, QUERY_TIMEOUT_SECONDS))
+                .orElseGet(() -> (day, filter) -> List.of()));
     }
 }
