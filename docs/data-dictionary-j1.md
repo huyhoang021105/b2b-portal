@@ -197,7 +197,45 @@
 
 ---
 
-## 7. Việc còn mở
+## 7. `ops.alert_state`, `ops.alert` — Alert của các rule J1 (V22)
+
+Rule, ngưỡng và cách đo: `docs/alerts/metrics.md`; runbook: `docs/runbooks/`.
+
+**`ops.alert_state`** — bộ nhớ của `RuleEvaluator` giữa hai lần đánh giá, một dòng cho mỗi (rule, scope).
+
+| Cột | Kiểu | Null | Ý nghĩa |
+|---|---|---|---|
+| `rule_id` | VARCHAR(50) | NO | Tên trong `AlertRule` (`D1_UNASSIGNED_SPIKE`, `F3_JOB_NOT_RUN`, …). PK cùng `scope_key` |
+| `scope_key` | TEXT | NO | `scope_path` với rule dữ liệu D1–D3; tên job với rule freshness F1–F3 |
+| `is_open` | BOOLEAN | NO | Đang có alert mở |
+| `breach_streak`, `ok_streak` | INTEGER ≥ 0 | NO | Số lần vi phạm / bình thường liên tiếp (consecutive, recovery) |
+| `cooldown_until` | TIMESTAMPTZ | YES | Không mở alert mới trước thời điểm này |
+| `last_observed_at` | TIMESTAMPTZ | YES | Quan sát cuối đã áp dụng; quan sát không mới hơn bị bỏ qua (đánh giá lại không đổi gì) |
+
+**`ops.alert`** — mỗi lần bắn là một dòng; đóng thì giữ làm lịch sử.
+
+| Cột | Kiểu | Null | Ý nghĩa |
+|---|---|---|---|
+| `id` | UUID | NO | PK |
+| `rule_id`, `scope_key` | | NO | Như trên. Unique một phần `(rule_id, scope_key) WHERE status='OPEN'`: chống trùng ở tầng DB |
+| `status` | VARCHAR(10) | NO | `OPEN` / `RESOLVED`; `resolved_at` NULL khi và chỉ khi `OPEN` |
+| `opened_at`, `last_seen_at`, `resolved_at` | TIMESTAMPTZ | | Thời điểm của **quan sát** (cuối ngày dữ liệu hoặc lúc kiểm tra), không phải lúc ghi |
+| `occurrences` | INTEGER ≥ 1 | NO | Số quan sát vi phạm trong lúc mở |
+| `detail` | TEXT | YES | Giá trị ngắn, ví dụ `removed_1d=10 of 95 day=…`; không chứa dữ liệu cá nhân |
+| `runbook` | TEXT | NO | Đường dẫn runbook của rule |
+
+## 8. `meta` của Report API J1
+
+Không phải cột bảng; mô tả ở đây để đội dùng API đọc cùng nghĩa với dữ liệu.
+
+| Trường | Ý nghĩa |
+|---|---|
+| `data_as_of` | `finished_at` của lần build SUCCESS mới nhất của job tương ứng cho ngày được hỏi (`fleet_daily_rollup`, `fleet_vehicle_snapshot`, `org_daily_snapshot`, `user_daily_snapshot`); NULL nếu ngày chưa build |
+| `generated_at` | Lúc tạo response |
+| `revision` | Số lần ngày đó đã build SUCCESS (1 = lần đầu, tăng mỗi lần replay/backfill); 0 nếu chưa build |
+| `next_cursor` | Chỉ ở `vehicles`, `users`: cursor trang sau, NULL ở trang cuối |
+
+## 9. Việc còn mở
 
 - **Đã đóng ở tuần 3:** `dim_date` đã được nạp (V13, V14); Q3 của decision 005 (`last_login_at`) đã có nguồn là `ops.audit_log` (decision 008 D4).
 - **Q1, Q2 của decision 005** vẫn là giả định: status/tên driver, org, user không có lịch sử nên dùng giá trị hiện tại; org/user chỉ xoá mềm nên giữ FK.

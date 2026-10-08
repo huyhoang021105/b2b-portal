@@ -55,6 +55,15 @@ WHERE r.snapshot_date = DATE '2026-09-22';
 ## 3. Kịch bản demo J1 (khoảng 4 phút)
 
 1. **Số đúng:** mở dashboard ở D/scope mặc định, đọc 4 ô KPI và so với bảng mục 1. Đổi scope sang `vn` rồi so tiếp.
+   Đối chiếu thêm qua Report API (cần `REPORT_API_TOKENS="demo-global:7036,demo-branch:7005"` cho service `app`):
+   ```bash
+   export TOKEN_GLOBAL=demo-global TOKEN_BRANCH=demo-branch
+   curl -s -H "Authorization: Bearer $TOKEN_GLOBAL" \
+     "localhost:8080/reports/fleet-overview?date=2026-09-22&scope_path=vn" | jq '.data[0].total_vehicles, .meta'
+   # 193 và meta.data_as_of / revision của lần build ngày đó
+   curl -s -o /dev/null -w "%{http_code}\n" -H "Authorization: Bearer $TOKEN_BRANCH" \
+     "localhost:8080/reports/fleet-overview?date=2026-09-22&scope_path=vn"     # 403: quyền chỉ ở cau_giay
+   ```
 2. **Chạy lại không đổi số (T1):** gọi replay API cho đúng D, rồi refresh. KPI giữ nguyên, panel *Lineage* có thêm một
    lượt run mới.
    ```bash
