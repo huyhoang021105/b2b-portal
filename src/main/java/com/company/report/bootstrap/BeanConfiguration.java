@@ -8,7 +8,10 @@ import com.company.report.errorcase.application.port.ErrorCaseRepositoryPort;
 import com.company.report.errorcase.application.port.RequestHourlyRollupRepositoryPort;
 import com.company.report.errorcase.application.usecase.ErrorCaseService;
 import com.company.report.errorcase.application.usecase.RequestHourlyRollupService;
+import com.company.report.access.domain.ScopeFilter;
 import com.company.report.fleet.adapter.out.PostgresFleetDailyRollupQueryAdapter;
+import com.company.report.fleet.domain.FleetDailyRollup;
+import com.company.report.shared.ScopePath;
 import com.company.report.fleet.application.port.FleetDailyRollupQueryPort;
 import com.company.report.fleet.application.usecase.FleetOverviewService;
 import com.company.report.ingest.adapter.out.InMemoryIngestEventRepositoryAdapter;
@@ -37,6 +40,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -138,7 +142,17 @@ public class BeanConfiguration {
     public FleetDailyRollupQueryPort fleetDailyRollupQueryPort(Optional<JdbcTemplate> jdbcTemplate) {
         return jdbcTemplate
                 .<FleetDailyRollupQueryPort>map(PostgresFleetDailyRollupQueryAdapter::new)
-                .orElseGet(() -> (snapshotDate, scope) -> List.of());
+                .orElseGet(() -> new FleetDailyRollupQueryPort() {
+                    @Override
+                    public List<FleetDailyRollup> findByDate(LocalDate snapshotDate, ScopeFilter filter) {
+                        return List.of();
+                    }
+
+                    @Override
+                    public List<FleetDailyRollup> findTrend(ScopePath scope, LocalDate from, LocalDate to) {
+                        return List.of();
+                    }
+                });
     }
 
     @Bean

@@ -5,6 +5,7 @@ import com.company.report.access.adapter.in.ReportCallerFilter;
 import com.company.report.access.adapter.out.PostgresScopeGrantReader;
 import com.company.report.access.application.usecase.ReportAccessService;
 import com.company.report.fleet.adapter.in.FleetOverviewController;
+import com.company.report.fleet.adapter.in.FleetTrendController;
 import com.company.report.fleet.adapter.out.PostgresFleetDailyRollupQueryAdapter;
 import com.company.report.fleet.adapter.out.PostgresFleetDailyRollupWriterAdapter;
 import com.company.report.fleet.adapter.out.PostgresVehicleSnapshotRepositoryAdapter;
@@ -73,11 +74,11 @@ class FleetOverviewScopeIntegrationTest {
 
         ObjectMapper json = new ObjectMapper().registerModule(new JavaTimeModule())
                 .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
-        FleetOverviewController controller = new FleetOverviewController(
-                new FleetOverviewService(new PostgresFleetDailyRollupQueryAdapter(jdbc, 1)),
-                new ReportAccessService(new PostgresScopeGrantReader(jdbc), Clock.systemUTC()),
-                new ReportMetaService(new PostgresReportMetaReader(jdbc), Clock.systemUTC()));
-        mvc = MockMvcBuilders.standaloneSetup(controller)
+        FleetOverviewService fleet = new FleetOverviewService(new PostgresFleetDailyRollupQueryAdapter(jdbc, 1));
+        ReportAccessService access = new ReportAccessService(new PostgresScopeGrantReader(jdbc), Clock.systemUTC());
+        ReportMetaService meta = new ReportMetaService(new PostgresReportMetaReader(jdbc), Clock.systemUTC());
+        mvc = MockMvcBuilders.standaloneSetup(new FleetOverviewController(fleet, access, meta),
+                        new FleetTrendController(fleet, access, meta))
                 .setControllerAdvice(new AccessExceptionHandler(), new GlobalExceptionHandler())
                 .setMessageConverters(new MappingJackson2HttpMessageConverter(json))
                 .addFilters(new ReportCallerFilter(TOKENS, json))
@@ -109,6 +110,16 @@ class FleetOverviewScopeIntegrationTest {
         mvc.perform(fleet("global", "vn")).andExpect(jsonPath("$.data", hasSize(7)));
         mvc.perform(fleet("sac", "vn.xanh_ha_noi")).andExpect(status().isForbidden());
         mvc.perform(fleet("self", "vn.gsm_sai_gon")).andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("fleet-trend on the DB: only the requested scope's row per built day, never its children")
+    void trendIsExactScope() throws Exception {
+        mvc.perform(get("/reports/fleet-trend").header("Authorization", "Bearer both")
+                        .param("from", "2026-08-20").param("to", DAY.toString()).param("scope_path", "vn.xanh_ha_noi"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[*].scope_path", contains("vn.xanh_ha_noi")))
+                .andExpect(jsonPath("$.data[0].snapshot_date").value(DAY.toString()));
     }
 
     @Test
