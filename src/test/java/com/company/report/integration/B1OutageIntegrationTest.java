@@ -3,6 +3,8 @@ package com.company.report.integration;
 import com.github.dockerjava.api.model.ExposedPort;
 import com.github.dockerjava.api.model.Network.Ipam;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.Network;
@@ -93,10 +95,12 @@ class B1OutageIntegrationTest {
             assertTrue(error.getMessage().contains("argparse: invalid argument"));
         });
     }
-    @Test void killAndRestartOnlyIngestEndpointThenDrainAndReconcileManifestWithDatabase() throws Exception {
-        Path artifacts=Path.of(System.getenv().getOrDefault("J2_ARTIFACT_DIR","/tmp/j2-w4-artifacts"));
+    @ParameterizedTest(name = "outage={0}") @ValueSource(booleans = {false,true})
+    void deliverThenDrainAndReconcileManifestWithDatabase(boolean outage) throws Exception {
+        String mode=outage ? "outage" : "steady_state";
+        Path artifacts=Path.of(System.getenv().getOrDefault("J2_ARTIFACT_DIR","/tmp/j2-w4-artifacts")).resolve(mode);
         Files.createDirectories(artifacts);
-        String run="outage-"+UUID.randomUUID();
+        String run=mode+"-"+UUID.randomUUID();
         // All tools and data are copied through Docker APIs, including on runners without Python.
         try (Network network=Network.builder().createNetworkCmdModifier(cmd -> cmd.withIpam(new Ipam()
                     .withConfig(new Ipam.Config().withSubnet(System.getenv().getOrDefault("W4_B1_TEST_SUBNET","169.254.105.0/24"))))).build();
@@ -126,17 +130,19 @@ class B1OutageIntegrationTest {
                         "--duration","60","--drain-budget","120","--max-attempts","1","--run-id",run,"--client-id","outage",
                         "--url","http://ingest:8080/api/v1/events","--result-file","/work/result-client.json"));
                 awaitBenchmark(jdbc,run,delivery,client);
-                Instant killed=Instant.now();
+                Instant killed=Instant.now(), restarted=killed, ready=killed;
+                if (outage) {
                 app.getDockerClient().killContainerCmd(app.getContainerId()).withSignal("KILL").exec();
                 Thread.sleep(3000);
                 assertFalse(app.getDockerClient().inspectContainerCmd(app.getContainerId()).exec().getState().getRunning());
-                Instant restarted=Instant.now();
+                restarted=Instant.now();
                 app.getDockerClient().startContainerCmd(app.getContainerId()).exec();
                 await(() -> {
                     try { return HTTP.send(HttpRequest.newBuilder(readiness(app)).timeout(Duration.ofSeconds(1)).GET().build(),HttpResponse.BodyHandlers.discarding()).statusCode()==200; }
                     catch (Exception ex) { return false; }
                 },60);
-                Instant ready=Instant.now();
+                ready=Instant.now();
+                }
                 var finished=delivery.get(190,TimeUnit.SECONDS);
                 Files.writeString(artifacts.resolve("client-outage.log"),clientLog(client));
                 assertEquals(0,finished.getExitCode(),clientLog(client));
@@ -154,15 +160,22 @@ class B1OutageIntegrationTest {
                 assertEquals(0,check.getExitCode(),check.getStdout()+check.getStderr());
                 Path summary=artifacts.resolve("result-w4.json");
                 client.copyFileFromContainer("/work/result-w4.json",summary.toString());
-                assertTrue(clientResult.get("total_requests").asInt()>clientResult.get("total_events").asInt(),"must observe retry attempts during outage");
+                if (outage) assertTrue(clientResult.get("total_requests").asInt()>clientResult.get("total_events").asInt(),"must observe retry attempts during outage");
                 var evidence=new LinkedHashMap<String,Object>();
-                evidence.put("topology","one ingest endpoint, no healthy replica during outage; Python client and PostgreSQL on an isolated Docker network");
+                evidence.put("topology",outage ? "one ingest endpoint, no healthy replica during outage; isolated Docker network" : "one ingest endpoint, no forced outage; isolated Docker network");
                 evidence.put("app_container_id",app.getContainerId()); evidence.put("postgres_container_id",postgres.getContainerId());
                 evidence.put("client_container_id",client.getContainerId());
-                evidence.put("killed_at",killed.toString()); evidence.put("restarted_at",restarted.toString()); evidence.put("ready_at",ready.toString());
-                evidence.put("ingest_recovery_seconds",Duration.between(killed,ready).toMillis()/1000.0); evidence.put("run_id",run);
+                evidence.put("mode",mode); evidence.put("clients",1); evidence.put("replicas",1);
+                evidence.put("killed_at",outage ? killed.toString() : null); evidence.put("restarted_at",outage ? restarted.toString() : null); evidence.put("ready_at",outage ? ready.toString() : null);
+                evidence.put("ingest_recovery_seconds",outage ? Duration.between(killed,ready).toMillis()/1000.0 : null); evidence.put("run_id",run);
                 evidence.put("reconciliation",MockFleetEvents.JSON.readTree(summary.toFile()));
                 MockFleetEvents.JSON.writerWithDefaultPrettyPrinter().writeValue(artifacts.resolve("outage-evidence.json").toFile(),evidence);
+                Path combined=artifacts.getParent().resolve("result-w4.json");
+                var report=outage && Files.exists(combined) ? (com.fasterxml.jackson.databind.node.ObjectNode)MockFleetEvents.JSON.readTree(combined.toFile())
+                        : MockFleetEvents.JSON.createObjectNode();
+                report.put("benchmark","B1"); report.put("latency_kind","event_delivery_including_retries");
+                report.set(mode,MockFleetEvents.JSON.valueToTree(evidence));
+                MockFleetEvents.JSON.writerWithDefaultPrettyPrinter().writeValue(combined.toFile(),report);
             } finally {
                 if (client.getContainerId()!=null) {
                     try { client.copyFileFromContainer("/work/client-b1.log",artifacts.resolve("client-outage.log").toString()); }
