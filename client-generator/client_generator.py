@@ -262,6 +262,9 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--mode", choices=["export", "bench", "push"], default="export")
     p.add_argument("--seed", type=int, default=42)
+    p.add_argument("--days", type=int, default=30, help="shared demo window for export/push (1..30 days)")
+    p.add_argument("--telemetry-only", action="store_true", help="push telemetry without changing Fleet/Ops events")
+    p.add_argument("--push-delay", type=float, default=0.01, help="seconds between pushed events (0..1)")
     p.add_argument("--url", default=os.getenv("INGEST_URL", "http://localhost:8080/api/v1/events"))
     p.add_argument("--duration", type=int, default=60)
     p.add_argument("--max-attempts", type=int, default=5)
@@ -272,6 +275,10 @@ def main():
     # Default = container hostname, which differs per replica under --scale client=N
     p.add_argument("--client-id", default=os.getenv("CLIENT_ID") or socket.gethostname())
     args = p.parse_args()
+    if not 1 <= args.days <= 30 or not 0 <= args.push_delay <= 1:
+        p.error("--days must be 1..30 and --push-delay must be 0..1")
+    if args.telemetry_only and args.mode != "push":
+        p.error("--telemetry-only requires --mode push")
     if args.max_attempts < 1 or not 0 <= args.retry_backoff <= 60:
         p.error("--max-attempts must be positive; --retry-backoff must be between 0 and 60")
     for name, value in (("--run-id", args.run_id), ("--client-id", args.client_id)):
@@ -279,7 +286,7 @@ def main():
             p.error(f"{name} must match {BENCH_ID_PATTERN.pattern}, got {value!r}")
 
     if args.mode == "export":
-        _, _, gt = generate_dataset(seed=args.seed, days=30, num_vehicles=200)
+        _, _, gt = generate_dataset(seed=args.seed, days=args.days, num_vehicles=200)
         os.makedirs(os.path.dirname(args.output), exist_ok=True)
         with open(args.output, "w") as f: json.dump(gt, f, indent=2)
         print(f"[+] Ground truth exported to {args.output} (Telemetry={gt['telemetry_stats']['total']}, Errors={gt['error_stats']['total']}, Spike_02={gt['error_stats']['spike_02_count']})")
@@ -287,17 +294,20 @@ def main():
         run_benchmark(args.url, args.duration, args.seed, result_file=args.result_file, client_id=args.client_id, run_id=args.run_id,
                       max_attempts=args.max_attempts, backoff=args.retry_backoff)
     elif args.mode == "push":
-        tel, err, _ = generate_dataset(args.seed, days=5, num_vehicles=200)
-        # J1: full 30-day fleet stream, so the DB can be checked against ground_truth_fleet.json
-        fleet = fleet_events(fleet_parser().parse_args(["--seed", str(args.seed)]))
-        events = tel + err + fleet
+        tel, err, _ = generate_dataset(args.seed, days=args.days, num_vehicles=200)
+        events = tel
+        if not args.telemetry_only:
+            fleet = fleet_events(fleet_parser().parse_args(["--seed", str(args.seed)]))
+            end = START_DATE + timedelta(days=args.days)
+            events = tel + err + [e for e in fleet if datetime.fromisoformat(e["occurred_at"]) < end]
         random.Random(args.seed).shuffle(events)
         for idx, ev in enumerate(events):
             status, _, _ = post_event_with_retry(args.url, ev, args.max_attempts, args.retry_backoff)
             if status != 200:
                 raise SystemExit(f"event {ev['event_id']} not acknowledged (HTTP {status}); replay with the same seed")
             if (idx + 1) % 100 == 0: print(f"[*] Pushed {idx + 1} events")
-            time.sleep(0.01)
+            time.sleep(args.push_delay)
+        print(f"[+] Acknowledged {len(events)} events over {args.days} days")
 
 
 if __name__ == "__main__":
