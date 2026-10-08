@@ -4,6 +4,9 @@ import com.company.report.fleet.adapter.out.PostgresVehicleListQueryAdapter;
 import com.company.report.fleet.application.port.VehicleListQueryPort;
 import com.company.report.fleet.application.usecase.VehicleListService;
 import com.company.report.identityreport.adapter.out.PostgresOrgOverviewQueryAdapter;
+import com.company.report.identityreport.adapter.out.PostgresUserListQueryAdapter;
+import com.company.report.identityreport.application.port.UserListQueryPort;
+import com.company.report.identityreport.application.usecase.UserListService;
 import com.company.report.identityreport.application.port.OrgOverviewQueryPort;
 import com.company.report.identityreport.application.usecase.OrgOverviewService;
 import com.company.report.shared.adapter.out.PostgresReportMetaReader;
@@ -38,6 +41,13 @@ public class ReportApiConfiguration {
         return new VehicleListService(jdbcTemplate
                 .<VehicleListQueryPort>map(jdbc -> new PostgresVehicleListQueryAdapter(jdbc, QUERY_TIMEOUT_SECONDS))
                 .orElseGet(() -> (day, filter, over, status, sort, after, limit) -> List.of()));
+    }
+
+    @Bean
+    public UserListService userListService(Optional<JdbcTemplate> jdbcTemplate) {
+        return new UserListService(jdbcTemplate
+                .<UserListQueryPort>map(jdbc -> new PostgresUserListQueryAdapter(jdbc, QUERY_TIMEOUT_SECONDS))
+                .orElseGet(() -> (day, filter, never, role, after, limit) -> List.of()));
     }
 
     @Bean
