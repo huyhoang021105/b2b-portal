@@ -1,21 +1,21 @@
 {
   "run_date": "2026-10-08",
-  "source_base": "bac789b",
-  "includes_mr75_v21": false,
+  "source_base": "8b7b61c",
+  "includes_mr75_v21": true,
   "measurement_day": "2026-10-07",
   "received_day": "2026-10-08",
   "scope": "vn.xanh_ha_noi.cau_giay",
   "vehicle_id": 9100001,
   "correction_event": {
-    "event_id": "9221fcdc-874d-534e-85a1-5d065ab7b965",
+    "event_id": "4229b8bc-d363-5537-a446-66be8fdf3c47",
     "event_type": "telemetry.ping",
     "occurred_at": "2026-10-07T16:59:59+00:00",
-    "created_at": "2026-10-08T07:06:20.823001+00:00",
+    "created_at": "2026-10-08T12:16:09.153596+00:00",
     "measured_day": "2026-10-07",
     "received_day": "2026-10-08"
   },
-  "baseline_snapshot_run_id": "e2236cc4-d3f8-474f-b530-a4fa541e7979",
-  "correction_snapshot_run_id": "efbdc686-9fd7-46ff-a0e0-f39ca1ecce95",
+  "baseline_snapshot_run_id": "60cc71b3-5cab-48bc-9829-e9afe8bcba13",
+  "correction_snapshot_run_id": "87c2a928-6504-42cd-a7ae-8a0de345124e",
   "baseline_soh_pct": 90,
   "correction_soh_pct": 70,
   "baseline_alerts": 0,
@@ -26,18 +26,19 @@
   "rollup_mismatches": 0,
   "lineage_mismatches": 0,
   "lifecycle_command_audit": {
-    "case_id": "ec-f748aabc-8b7f-48b0-bf7a-d18a62439f70",
-    "request_id": "a76e265a-4db9-5ea5-8924-8cc1e4dfbef1",
+    "case_id": "ec-e4bace26-ca31-4864-befc-ab10f2073ced",
+    "request_id": "ef32e24c-ba07-501e-9573-cff768670c19",
     "kind": "COMMAND",
     "actor": "error-case-operator",
-    "occurred_at": "2026-10-08T07:06:53.757245+00:00"
+    "occurred_at": "2026-10-08T12:16:18.938914+00:00"
   },
-  "backfill_operation_id": "80a99df3-2418-4b0a-8c8b-0a4068f2911c",
+  "backfill_operation_id": "a03aaecb-b3fc-4a8d-b937-9d85c3419d48",
   "screenshots_sha256": {
-    "fleet_overview.png": "38f4058dfdb1c2b11386290c6712215a4cb2fdce8844afc85cbb613e822cb2b0",
-    "correction.png": "4dc2e1fcc87dacb515bc11c8d4c0169b123e917caf75c31a130b007c375d212f",
-    "ops_error_action_list.png": "f5479b3be5488650dc43d759c2547728744e16c4055082c1aaad22583445c5b3",
-    "replay.png": "4dc2e1fcc87dacb515bc11c8d4c0169b123e917caf75c31a130b007c375d212f",
-    "baseline.png": "900b1cc4e260cfa4fc77d67b3185e5fbe513b6872d9c886f947950552c5b8221"
-  }
+    "fleet_overview.png": "1bb5e588e019894cd5ace3497166bf1f6586b479411afc747786a10345891153",
+    "correction.png": "a9510c5e7c9ad5be56cc69d1588b9284966a5f9e0cc52a299eaf18f4a04278b2",
+    "ops_error_action_list.png": "2a9972ab973f9a5bd545a303f248a5f6d8d2d708985dd7e13f82974a36b2032b",
+    "replay.png": "a9510c5e7c9ad5be56cc69d1588b9284966a5f9e0cc52a299eaf18f4a04278b2",
+    "baseline.png": "52cd5523afd9eb7b854c69c81d39186d3f3c3c1f0e45ea7484c46011b240ad3d"
+  },
+  "application_jar_sha256": "ecee311e93ae3071d5c56293f57c18f5a1107764ce22714b0774def88295f11e"
 }

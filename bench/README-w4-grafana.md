@@ -39,8 +39,8 @@ docker compose -p b2b-w4-grafana-demo -f compose.w4-test.yml -f compose.w4-grafa
 
 ## Nghiệm thu đã chạy
 
-Ngày 08/10/2026 trên app develop `bac789b`, PostgreSQL 15, Grafana OSS 10.4.0: cả năm phase pass; correction đo D=07/10 nhận 08/10, revision 1 nguyên vẹn, revision 2 duy nhất, replay idempotent, SQL mismatches 0. Grafana thật hiển thị 90%→70%/0→2; Fleet và Operations thực thi datasource queries không lỗi. `demo-w4-result.json` giữ event/run IDs và digest ảnh; ảnh/log/SQL đầy đủ nằm trong artifact ngoài Git. Run này chưa bao gồm V21/MR 75.
+Ngày 08/10/2026 trên app develop `8b7b61c`, PostgreSQL 15, Grafana OSS 10.4.0: cả năm phase pass; correction đo D=07/10 nhận 08/10, revision 1 nguyên vẹn, revision 2 duy nhất, replay idempotent, SQL mismatches 0. Grafana thật hiển thị 90%→70%/0→2; Fleet và Operations thực thi datasource queries không lỗi. `demo-w4-result.json` giữ event/run IDs và digest ảnh; ảnh/log/SQL đầy đủ nằm trong artifact ngoài Git. Run này bao gồm V21/MR 75 và bản readiness từ MR 77.
 
-`DashboardScopeIntegrationTest` đã pass trên PostgreSQL thật: SQL của cả 16 panel, scope/ngày khác không lẫn, spike 02:00 +07, p50/p95 từ nhiều route/component, TIMEOUT status 0, NULL và loại cả RESOLVED/WONT_FIX. Không thay test DB bằng ảnh.
+Full suite trên develop `8b7b61c`: 178 test Java pass, không skip. `DashboardScopeIntegrationTest` đã pass trên PostgreSQL thật: SQL của cả 16 panel, scope/ngày khác không lẫn, spike 02:00 +07, p50/p95 từ nhiều route/component, TIMEOUT status 0, NULL và loại cả RESOLVED/WONT_FIX. Không thay test DB bằng ảnh.
 
 Định dạng biến/query theo [Grafana variable syntax](https://grafana.com/docs/grafana/latest/visualizations/dashboards/variables/variable-syntax/) và [PostgreSQL query editor](https://grafana.com/docs/grafana/latest/datasources/postgres/query-editor/).
