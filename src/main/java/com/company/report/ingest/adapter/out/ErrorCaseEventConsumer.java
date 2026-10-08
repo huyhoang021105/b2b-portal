@@ -5,6 +5,9 @@ import com.company.report.errorcase.domain.*;
 import com.company.report.ingest.domain.*;
 import com.fasterxml.jackson.databind.*;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 import java.sql.Timestamp;
 
 public class ErrorCaseEventConsumer {
@@ -12,12 +15,28 @@ public class ErrorCaseEventConsumer {
     private final ObjectMapper json;
     private final JdbcTemplate jdbc;
     private final int retryLimit;
+    private final TransactionTemplate failures;
     public ErrorCaseEventConsumer(ErrorCaseCommandService commands, ObjectMapper json, JdbcTemplate jdbc, int retryLimit) {
         if (retryLimit < 0) throw new IllegalArgumentException("outbox retry limit must be nonnegative");
         this.commands = commands; this.json = json; this.jdbc = jdbc; this.retryLimit = retryLimit;
+        this.failures = new TransactionTemplate(new DataSourceTransactionManager(jdbc.getDataSource()));
+        this.failures.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
     public void accept(IngestEvent event) {
         if (event.eventType() != EventType.OPS_ERROR) return;
+        try { process(event); }
+        catch (RuntimeException failure) {
+            String reason = failure instanceof IllegalArgumentException ? "INVALID_ERROR_PAYLOAD"
+                    : failure instanceof IllegalStateException ? "ERROR_CASE_CONFIGURATION"
+                    : "ERROR_CASE_PERSISTENCE";
+            failures.executeWithoutResult(status -> jdbc.update("""
+                    INSERT INTO ops.error_case_event(event_id, disposition, reason) VALUES (?, 'FAILED', ?)
+                    ON CONFLICT (event_id) DO UPDATE SET reason = EXCLUDED.reason, handled_at = clock_timestamp()
+                    WHERE ops.error_case_event.disposition = 'FAILED'
+                    """, event.eventId(), reason));
+        }
+    }
+    private void process(IngestEvent event) {
         JsonNode p;
         try { p = json.readTree(event.payloadJson()); }
         catch (Exception e) { throw new IllegalArgumentException("invalid error event payload"); }

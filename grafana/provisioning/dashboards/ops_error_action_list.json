@@ -138,7 +138,7 @@
       "targets": [
         {
           "format": "table",
-          "rawSql": "SELECT fingerprint, source, component, error_code, severity, occurrence_count, status, assignee_user_id, due_at, last_seen_at FROM ops.error_case ORDER BY occurrence_count DESC LIMIT 20;",
+          "rawSql": "SELECT tenant_path::text AS tenant_path, fingerprint, source, component, error_code, severity, occurrence_count, status, assignee_user_id, due_at, last_seen_at FROM ops.error_case ORDER BY occurrence_count DESC LIMIT 20;",
           "refId": "A"
         }
       ]

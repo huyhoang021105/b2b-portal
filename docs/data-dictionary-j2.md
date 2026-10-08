@@ -59,12 +59,12 @@ Tài liệu hợp đồng kỹ thuật định nghĩa 100% các bảng và cột
 
 ## 3. `ops.error_case` — Action List (Quản lý vấn đề vận hành)
 - **Mục đích:** Gộp 500 lỗi cùng bản chất thành 1 issue duy nhất để đội trực ca giải quyết, không bị tràn ngập dữ liệu.
-- **Grain:** Mỗi dòng đại diện cho một vấn đề vận hành độc nhất theo `fingerprint`.
+- **Grain:** Mỗi dòng đại diện cho một vấn đề vận hành theo `(tenant_path, fingerprint)`; chỉ một case đang mở cho mỗi grain.
 
 | Tên cột | Kiểu dữ liệu | Nullable | Ràng buộc / Mặc định | Ý nghĩa & Mô tả |
 |---|---|---|---|---|
 | `id` | VARCHAR(50) | NO | PK | Mã case (ví dụ: `0K8Z4M2Q7EC01`) |
-| `fingerprint` | VARCHAR(64) | NO | UNIQUE partial index | Mã băm SHA256: `source:component:code:rtype:rid` |
+| `fingerprint` | VARCHAR(64) | NO | UNIQUE partial index cùng tenant | 32 ký tự đầu SHA256 của `tenant_path:legacy_hash`, trong đó `legacy_hash` là 32 ký tự đầu SHA256 của `source:component:code:rtype:rid` |
 | `source` | VARCHAR(50) | NO | 6 nguồn lỗi nghiệp vụ | `VEHICLE_COMMAND`, `ASSIGNMENT_BATCH_LINE`, `ORG_SYNC_RUN`, `EXPORT_JOB`, `OUTBOX_EVENT`, `AUDIT_LOG` |
 | `source_ref` | VARCHAR(100) | YES | | Tham chiếu khóa của dòng lỗi nguồn ban đầu |
 | `component` | VARCHAR(50) | NO | | Tên component phát sinh sự cố |

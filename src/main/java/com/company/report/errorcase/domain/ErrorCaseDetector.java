@@ -13,6 +13,22 @@ import java.util.UUID;
  */
 public class ErrorCaseDetector {
 
+    public static String computeFingerprint(String tenant, String source, String component,
+                                            String errorCode, String resourceType, String resourceId) {
+        return hashFingerprint(tenant + ":" + computeFingerprint(source, component, errorCode, resourceType, resourceId));
+    }
+
+    public static ErrorCase apply(ErrorCase existing, ErrorOccurrence event) {
+        if (existing != null && !Objects.equals(existing.getTenantPath(), event.tenantPath()))
+            throw new IllegalArgumentException("cannot aggregate errors across tenants");
+        ErrorCase result = apply(existing, event.source(), event.component(), event.errorCode(),
+                event.resourceType(), event.resourceId(), event.severity(), event.occurredAt());
+        return new ErrorCase(result.getId(), event.fingerprint(), result.getSource(), result.getComponent(),
+                result.getErrorCode(), result.getSeverity(), result.getStatus(), result.getOccurrenceCount(),
+                result.getFirstSeenAt(), result.getLastSeenAt(), event.tenantPath(), result.getAssigneeUserId(),
+                result.getResolutionNote(), result.getDueAt(), result.getResolvedAt(), result.getResolvedBy());
+    }
+
     public static String computeFingerprint(String source,
                                             String component,
                                             String errorCode,
@@ -23,6 +39,10 @@ public class ErrorCaseDetector {
                 (errorCode != null ? errorCode : "") + ":" +
                 (resourceType != null ? resourceType : "") + ":" +
                 (resourceId != null ? resourceId : "");
+        return hashFingerprint(rawKey);
+    }
+
+    private static String hashFingerprint(String rawKey) {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             byte[] hash = digest.digest(rawKey.getBytes(StandardCharsets.UTF_8));
@@ -65,6 +85,6 @@ public class ErrorCaseDetector {
             );
         }
 
-        return existingCase.withOccurrence(occurredAt);
+        return existingCase.withOccurrence(occurredAt, severity);
     }
 }
