@@ -49,6 +49,26 @@ class W4DeliveryTest(unittest.TestCase):
             self.assertEqual(original["occurred_at"], event["occurred_at"])
             self.assertGreater(event["payload"]["odometer"], original["payload"]["odometer"])
 
+    def test_drain_retries_same_payload_and_fails_if_pending_remains(self):
+        for recover in (True, False):
+            with self.subTest(recover=recover), tempfile.TemporaryDirectory() as directory:
+                output = Path(directory) / "result.json"
+                with patch.object(client, "post_event_with_retry", return_value=(503, False, 1)) as initial, \
+                        patch.object(client, "post_event", return_value=(200, True)) as drain, \
+                        patch.object(client.time, "sleep"), \
+                        patch.object(client.time, "monotonic", side_effect=[0, 0, 0, 61, 61, 61, 61, 61, 62, 63]), \
+                        contextlib.redirect_stdout(io.StringIO()):
+                    client.run_benchmark("url", result_file=str(output), run_id="run", client_id="client",
+                                         drain_budget=120 if recover else 0)
+                result = json.loads(output.read_text())
+                self.assertEqual(1, result["total_events"])
+                if recover:
+                    self.assertEqual(initial.call_args.args[1], drain.call_args.args[1])
+                    self.assertEqual((0, 1, 2), (result["pending_count"], result["duplicate_ack_count"], result["total_requests"]))
+                else:
+                    self.assertEqual((1, 1), (result["pending_count"], result["lost_count"]))
+                    drain.assert_not_called()
+
     def test_manifest_precedes_first_attempt_and_counts_events_separately(self):
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / "result.json"
@@ -59,7 +79,7 @@ class W4DeliveryTest(unittest.TestCase):
                 calls.append(json.dumps(event, sort_keys=True))
                 return (0, False) if len(calls) == 1 else (200, True)
             with patch.object(client, "post_event", side_effect=network), patch.object(client.time, "sleep"), \
-                    patch.object(client.time, "monotonic", side_effect=[0, 0, 0, 0.01, 61, 61]), \
+                    patch.object(client.time, "monotonic", side_effect=[0, 0, 0, 0.01, 61, 61, 61]), \
                     contextlib.redirect_stdout(io.StringIO()):
                 client.run_benchmark("url", result_file=str(output), run_id="run", client_id="client")
             result = json.loads(output.read_text())

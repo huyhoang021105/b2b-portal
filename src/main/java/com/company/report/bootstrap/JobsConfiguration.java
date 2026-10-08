@@ -75,9 +75,9 @@ public class JobsConfiguration {
 
     @Bean
     public LockProvider reportLockProvider(JdbcTemplate jdbc) {
-        return new JdbcTemplateLockProvider(JdbcTemplateLockProvider.Configuration.builder()
+        return new com.company.report.shared.adapter.out.GuardedReportLockProvider(new JdbcTemplateLockProvider(JdbcTemplateLockProvider.Configuration.builder()
                 .withJdbcTemplate(jdbc).withTableName("ops.shedlock").usingDbTime()
-                .withLockedByValue(System.getenv().getOrDefault("HOSTNAME",java.util.UUID.randomUUID().toString())).build());
+                .withLockedByValue(System.getenv().getOrDefault("HOSTNAME",java.util.UUID.randomUUID().toString())).build()),jdbc.getDataSource());
     }
 
     @Bean
@@ -92,11 +92,38 @@ public class JobsConfiguration {
     }
 
     @Bean
+    public com.company.report.shared.application.port.BackfillUseCase backfill(JdbcTemplate jdbc,JobRunRecorder recorder,
+            LockProvider provider,DimTenantRefreshService dim,BuildVehicleDailySnapshotService vehicles,
+            BuildFleetDailyRollupService fleet,BuildTelemetryDailySnapshotUseCase snapshots,
+            BuildTelemetryDailyRollupUseCase telemetry,BuildOrgDailySnapshotService org,BuildUserDailySnapshotService users,
+            @Value("${jobs.lock.maximum:PT10M}") String maximum,@Value("${jobs.lock.minimum:PT30S}") String minimum) {
+        var tel=java.util.List.of(
+            new com.company.report.shared.adapter.out.PostgresBackfillService.Work("telemetry_daily_snapshot",d -> snapshots.buildSnapshot(d,null)),
+            new com.company.report.shared.adapter.out.PostgresBackfillService.Work("telemetry_daily_rollup",d -> telemetry.buildRollup(d,null)));
+        var all=new java.util.ArrayList<com.company.report.shared.adapter.out.PostgresBackfillService.Work>();
+        all.add(new com.company.report.shared.adapter.out.PostgresBackfillService.Work("dim_tenant_refresh",dim::refresh));
+        all.add(new com.company.report.shared.adapter.out.PostgresBackfillService.Work("fleet_vehicle_snapshot",vehicles::build));
+        all.add(new com.company.report.shared.adapter.out.PostgresBackfillService.Work("fleet_daily_rollup",fleet::build));
+        all.addAll(tel);
+        all.add(new com.company.report.shared.adapter.out.PostgresBackfillService.Work("org_daily_snapshot",org::build));
+        all.add(new com.company.report.shared.adapter.out.PostgresBackfillService.Work("user_daily_snapshot",users::build));
+        return new com.company.report.shared.adapter.out.PostgresBackfillService(jdbc,recorder,provider,
+            Duration.parse(maximum),Duration.parse(minimum),java.util.Map.of("telemetry",tel,"pipeline",all));
+    }
+
+    @Bean
     @ConditionalOnProperty(name = "jobs.scheduler.enabled", havingValue = "true")
     public ReportPipelineScheduler reportScheduler(ReportPipeline pipeline, JdbcTemplate jdbc,
             @Value("${jobs.scheduler.zone:Asia/Ho_Chi_Minh}") String zone,
             @Value("${jobs.scheduler.retry-window:PT30M}") String window) {
         return new ReportPipelineScheduler(pipeline,jdbc,Clock.system(ZoneId.of(zone)),Duration.parse(window));
+    }
+
+    @Bean
+    @ConditionalOnProperty(name = "jobs.scheduler.enabled", havingValue = "true")
+    public com.company.report.shared.adapter.in.LateTelemetryRebuildScheduler lateTelemetryScheduler(
+            JdbcTemplate jdbc,com.company.report.shared.application.port.BackfillUseCase backfill) {
+        return new com.company.report.shared.adapter.in.LateTelemetryRebuildScheduler(jdbc,backfill);
     }
 
     @Bean

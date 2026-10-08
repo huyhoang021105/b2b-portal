@@ -209,8 +209,8 @@ def bench_event(rng: random.Random, eid: str, seq: int, marker: dict) -> dict:
 
 
 def run_benchmark(target_url: str, duration_sec: int = 60, seed: int = 42, result_file: str = "bench/result-w4.json",
-                  client_id: str = "local", run_id: str = "local", max_attempts: int = 5, backoff: float = 0.1):
-    if duration_sec <= 0 or any(not BENCH_ID_PATTERN.fullmatch(v) for v in (run_id, client_id)):
+                  client_id: str = "local", run_id: str = "local", max_attempts: int = 5, backoff: float = 0.1, drain_budget: float = 120):
+    if duration_sec <= 0 or not 0 <= drain_budget <= 600 or any(not BENCH_ID_PATTERN.fullmatch(v) for v in (run_id, client_id)):
         raise ValueError("duration must be positive; run/client IDs must be safe unique identifiers")
     print(f"[*] Starting B1 Benchmark against {target_url} for {duration_sec}s (seed={seed}, run={run_id}, client={client_id})")
     # Per-client stream: with --scale client=3 every replica must send different event_ids,
@@ -219,6 +219,12 @@ def run_benchmark(target_url: str, duration_sec: int = 60, seed: int = 42, resul
     marker = {"bench_run": run_id, "bench_client": client_id}   # lets aggregate_b1.py count this run's rows in the DB
     start_time, latencies, hist, success, lost, dups, seq = time.monotonic(), [], {}, 0, 0, 0, 0
     attempts, manifest_hash = 0, hashlib.sha256()
+    pending = []
+    def latency(started):
+        value = (time.monotonic() - started) * 1000.0
+        latencies.append(value)
+        bucket = int(value / LATENCY_BUCKET_MS)
+        hist[bucket] = hist.get(bucket, 0) + 1
     os.makedirs(os.path.dirname(result_file) or ".", exist_ok=True)
     manifest_path = os.path.join(os.path.dirname(result_file), f"manifest-{run_id}-{client_id}.jsonl")
     with open(manifest_path, "w") as manifest:
@@ -231,14 +237,36 @@ def run_benchmark(target_url: str, duration_sec: int = 60, seed: int = 42, resul
             t0 = time.monotonic()
             status, is_dup, used = post_event_with_retry(target_url, event, max_attempts, backoff)
             attempts += used
-            latency_ms = (time.monotonic() - t0) * 1000.0
-            latencies.append(latency_ms)
-            bucket = int(latency_ms / LATENCY_BUCKET_MS)
-            hist[bucket] = hist.get(bucket, 0) + 1
             if status == 200:
+                latency(t0)
                 success += 1
-                if is_dup: dups += 1   # A lost response followed by retry can legitimately ACK a duplicate.
-            else: lost += 1
+                if is_dup: dups += 1
+            elif status == 0 or status == 429 or 500 <= status < 600:
+                pending.append((event, t0))
+                time.sleep(min(0.1, backoff))
+            else:
+                latency(t0)
+                lost += 1
+    emission_elapsed = time.monotonic() - start_time
+    drain_started = time.monotonic() if pending else 0
+    while pending and time.monotonic() - drain_started < drain_budget:
+        remaining = drain_budget - (time.monotonic() - drain_started)
+        if remaining <= 0: break
+        event, t0 = pending.pop(0)
+        status, is_dup = post_event(target_url, event, timeout=min(3.0, remaining))
+        attempts += 1
+        if status == 200:
+            latency(t0)
+            success += 1
+            if is_dup: dups += 1
+        elif status == 0 or status == 429 or 500 <= status < 600:
+            pending.append((event, t0))
+            time.sleep(min(0.1, backoff, max(0, drain_budget - (time.monotonic() - drain_started))))
+        else:
+            latency(t0)
+            lost += 1
+    for _, t0 in pending: latency(t0)
+    lost += len(pending)
     elapsed = time.monotonic() - start_time
     latencies.sort()
     p95 = round(latencies[int(len(latencies) * 0.95)], 2) if latencies else 0.0
@@ -246,6 +274,8 @@ def run_benchmark(target_url: str, duration_sec: int = 60, seed: int = 42, resul
     print(f"[*] Finished: {throughput} msg/s, p95={p95}ms, lost={lost}, dups={dups}")
     result = {"benchmark": "B1", "timestamp": datetime.now(timezone.utc).isoformat(), "run_id": run_id, "client_id": client_id,
               "duration_seconds": elapsed, "throughput_msg_per_sec": throughput, "p95_latency_ms": p95,
+              "emission_seconds": emission_elapsed, "drain_budget_seconds": drain_budget,
+              "recovery_seconds": max(0, elapsed - emission_elapsed), "recovery_kind": "post_emission_drain", "pending_count": len(pending),
               "lost_count": lost, "duplicated_count": 0, "duplicate_ack_count": dups,
               "acked_count": success, "total_events": seq, "total_requests": attempts,
               "manifest_path": manifest_path, "manifest_sha256": manifest_hash.hexdigest(),
@@ -267,6 +297,7 @@ def main():
     p.add_argument("--push-delay", type=float, default=0.01, help="seconds between pushed events (0..1)")
     p.add_argument("--url", default=os.getenv("INGEST_URL", "http://localhost:8080/api/v1/events"))
     p.add_argument("--duration", type=int, default=60)
+    p.add_argument("--drain-budget", type=float, default=120)
     p.add_argument("--max-attempts", type=int, default=5)
     p.add_argument("--retry-backoff", type=float, default=0.1)
     p.add_argument("--output", default="client-generator/ground_truth_telemetry.json")
@@ -292,7 +323,7 @@ def main():
         print(f"[+] Ground truth exported to {args.output} (Telemetry={gt['telemetry_stats']['total']}, Errors={gt['error_stats']['total']}, Spike_02={gt['error_stats']['spike_02_count']})")
     elif args.mode == "bench":
         run_benchmark(args.url, args.duration, args.seed, result_file=args.result_file, client_id=args.client_id, run_id=args.run_id,
-                      max_attempts=args.max_attempts, backoff=args.retry_backoff)
+                      max_attempts=args.max_attempts, backoff=args.retry_backoff, drain_budget=args.drain_budget)
     elif args.mode == "push":
         tel, err, _ = generate_dataset(args.seed, days=args.days, num_vehicles=200)
         events = tel
