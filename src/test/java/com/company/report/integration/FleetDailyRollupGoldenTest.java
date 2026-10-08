@@ -1,5 +1,6 @@
 package com.company.report.integration;
 
+import com.company.report.access.domain.ScopeFilter;
 import com.company.report.fleet.adapter.out.PostgresFleetDailyRollupQueryAdapter;
 import com.company.report.fleet.adapter.out.PostgresFleetDailyRollupWriterAdapter;
 import com.company.report.fleet.adapter.out.PostgresVehicleSnapshotRepositoryAdapter;
@@ -118,14 +119,14 @@ class FleetDailyRollupGoldenTest {
     void apiReadsStoredRollup() {
         LocalDate day = LocalDate.of(2026, 9, 8);
 
-        List<FleetDailyRollup> rows = api.findByDate(day, ScopePath.parse("vn.xanh_ha_noi"));
+        List<FleetDailyRollup> rows = api.findByDate(day, new ScopeFilter(ScopePath.parse("vn.xanh_ha_noi"), true));
 
         assertEquals(List.of("vn.xanh_ha_noi", "vn.xanh_ha_noi.cau_giay", "vn.xanh_ha_noi.long_bien"),
                 rows.stream().map(r -> r.scopePath().toString()).toList());
         Map<String, Object> stored = rollupRow(day, "vn.xanh_ha_noi");
         assertEquals(stored.get("total_vehicles"), rows.get(0).totalVehicles());
         assertEquals(stored.get("drivers_unassigned"), rows.get(0).driversUnassigned());
-        assertTrue(api.findByDate(LocalDate.of(2030, 1, 1), ScopePath.of("vn")).isEmpty(), "day never built");
+        assertTrue(api.findByDate(LocalDate.of(2030, 1, 1), new ScopeFilter(ScopePath.of("vn"), true)).isEmpty(), "day never built");
     }
 
     @Test
