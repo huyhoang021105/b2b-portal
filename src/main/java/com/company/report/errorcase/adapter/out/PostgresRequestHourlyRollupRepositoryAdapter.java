@@ -10,6 +10,7 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
 
 public class PostgresRequestHourlyRollupRepositoryAdapter implements RequestHourlyRollupRepositoryPort {
 
@@ -18,7 +19,7 @@ public class PostgresRequestHourlyRollupRepositoryAdapter implements RequestHour
                 bucket_hour, component, route_template, error_category,
                 total_requests, error_count, error_rate,
                 client_error_4xx, server_error_5xx, timeout_count,
-                p50_duration_ms, p95_duration_ms, p99_duration_ms, updated_at
+                p50_duration_ms, p95_duration_ms, p99_duration_ms, job_run_id, updated_at
             )
             SELECT
                 date_trunc('hour', occurred_at) AS bucket_hour,
@@ -34,6 +35,7 @@ public class PostgresRequestHourlyRollupRepositoryAdapter implements RequestHour
                 PERCENTILE_CONT(0.50) WITHIN GROUP (ORDER BY duration_ms)::INTEGER AS p50_duration_ms,
                 PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY duration_ms)::INTEGER AS p95_duration_ms,
                 PERCENTILE_CONT(0.99) WITHIN GROUP (ORDER BY duration_ms)::INTEGER AS p99_duration_ms,
+                ?::uuid AS job_run_id,
                 now() AS updated_at
             FROM ops.request_log
             WHERE occurred_at >= ? AND occurred_at < ?
@@ -49,6 +51,7 @@ public class PostgresRequestHourlyRollupRepositoryAdapter implements RequestHour
                 p50_duration_ms  = EXCLUDED.p50_duration_ms,
                 p95_duration_ms  = EXCLUDED.p95_duration_ms,
                 p99_duration_ms  = EXCLUDED.p99_duration_ms,
+                job_run_id       = EXCLUDED.job_run_id,
                 updated_at       = now()
             """;
 
@@ -86,8 +89,9 @@ public class PostgresRequestHourlyRollupRepositoryAdapter implements RequestHour
 
     @Override
     @Transactional
-    public int executeHourlyRollup(Instant startHour, Instant endHour) {
-        return jdbcTemplate.update(SQL_ROLLUP, Timestamp.from(startHour), Timestamp.from(endHour));
+    public int executeHourlyRollup(Instant startHour, Instant endHour, UUID jobRunId) {
+        Objects.requireNonNull(jobRunId, "jobRunId must not be null");
+        return jdbcTemplate.update(SQL_ROLLUP, jobRunId, Timestamp.from(startHour), Timestamp.from(endHour));
     }
 
     @Override

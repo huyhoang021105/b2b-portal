@@ -39,7 +39,8 @@ class BackfillResumeIntegrationTest {
         var rollup=new BuildTelemetryDailyRollupService(new PostgresTelemetryRollupRepositoryAdapter(jdbc),recorder);
         backfill=cfg.backfill(jdbc,recorder,cfg.reportLockProvider(jdbc),cfg.dimTenantRefreshService(jdbc,recorder),
                 cfg.buildVehicleDailySnapshotService(jdbc,recorder,history),cfg.buildFleetDailyRollupService(jdbc,recorder,history),
-                snapshot,rollup,cfg.buildOrgDailySnapshotService(jdbc,recorder,history),cfg.buildUserDailySnapshotService(jdbc,recorder),"PT10S","PT0S");
+                snapshot,rollup,cfg.buildOrgDailySnapshotService(jdbc,recorder,history),cfg.buildUserDailySnapshotService(jdbc,recorder),
+                new com.company.report.errorcase.application.usecase.RequestHourlyRollupService(new com.company.report.errorcase.adapter.out.PostgresRequestHourlyRollupRepositoryAdapter(jdbc),recorder),"PT10S","PT0S");
         var factory=new StaticListableBeanFactory(Map.of("backfill",backfill));
         api=MockMvcBuilders.standaloneSetup(new BackfillController(factory.getBeanProvider(BackfillUseCase.class),true))
                 .setControllerAdvice(new GlobalExceptionHandler())
@@ -89,7 +90,7 @@ class BackfillResumeIntegrationTest {
     @Test void pipelineExpandsCascadeAndRefusesMissingPreviousDay() {
         buildFleet(3);
         var cascade=backfill.execute(command("pipeline",day,day,"cascade"));
-        assertEquals(day.plusDays(2),cascade.expandedTo()); assertEquals(21,cascade.steps().size());
+        assertEquals(day.plusDays(2),cascade.expandedTo()); assertEquals(24,cascade.steps().size());
         jdbc.update("DELETE FROM ops.job_run_log WHERE job_name='fleet_vehicle_snapshot' AND target_date=?",day.plusDays(1));
         var failure=assertThrows(IllegalArgumentException.class,() -> backfill.execute(command("pipeline",day.plusDays(2),day.plusDays(2),"missing-previous")));
         assertTrue(failure.getMessage().contains(day.plusDays(1).toString()));
