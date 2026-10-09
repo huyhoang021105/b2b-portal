@@ -61,11 +61,15 @@ public class PostgresAlertStore implements AlertStore {
                                                detail, runbook)
                         VALUES (?, ?, ?, 'OPEN', ?, ?, 1, ?, ?)
                         """, UUID.randomUUID(), ruleId, scopeKey, at, at, detail, runbook);
-                case STILL_OPEN -> jdbc.update("""
-                        UPDATE ops.alert
-                        SET last_seen_at = ?, occurrences = occurrences + ?, detail = COALESCE(?, detail)
-                        WHERE rule_id = ? AND scope_key = ? AND status = 'OPEN'
-                        """, at, after.breachStreak() > before.breachStreak() ? 1 : 0, detail, ruleId, scopeKey);
+                case STILL_OPEN -> {
+                    // Only a breach updates the detail: an OK day while recovering must not hide the breach value.
+                    boolean breach = after.breachStreak() > before.breachStreak();
+                    jdbc.update("""
+                            UPDATE ops.alert
+                            SET last_seen_at = ?, occurrences = occurrences + ?, detail = COALESCE(?, detail)
+                            WHERE rule_id = ? AND scope_key = ? AND status = 'OPEN'
+                            """, at, breach ? 1 : 0, breach ? detail : null, ruleId, scopeKey);
+                }
                 case RESOLVE -> jdbc.update("""
                         UPDATE ops.alert SET status = 'RESOLVED', resolved_at = ?, last_seen_at = ?
                         WHERE rule_id = ? AND scope_key = ? AND status = 'OPEN'

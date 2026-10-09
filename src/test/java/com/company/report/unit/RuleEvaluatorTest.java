@@ -88,6 +88,18 @@ class RuleEvaluatorTest {
     }
 
     @Test
+    @DisplayName("no judgement does not use up the observation: the same day is judged once its data arrives")
+    void noJudgementCanBeRetried() {
+        RulePolicy fireAtOnce = new RulePolicy(1, 1, Duration.ZERO, false);
+        Decision notYet = RuleEvaluator.step(fireAtOnce, AlertState.INITIAL, T0, ABSENT);   // telemetry not built
+
+        Decision judged = RuleEvaluator.step(fireAtOnce, notYet.next(), T0, BREACH);        // built, totals differ
+
+        assertEquals(Action.NONE, notYet.action());
+        assertEquals(Action.FIRE, judged.action());
+    }
+
+    @Test
     @DisplayName("evaluating the same observation twice changes nothing (ALREADY_SEEN)")
     void sameObservationIsIgnored() {
         Decision first = RuleEvaluator.step(POLICY, AlertState.INITIAL, T0, BREACH);

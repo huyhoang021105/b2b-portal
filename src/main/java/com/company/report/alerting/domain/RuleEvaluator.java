@@ -13,8 +13,9 @@ import java.util.Objects;
  *   <li>BREACH: the breach streak grows; at {@code consecutive} the alert fires, unless cooling down.</li>
  *   <li>OK: the OK streak grows; at {@code recovery} an open alert closes and the cooldown starts.</li>
  *   <li>LOW_SAMPLE, and ABSENT outside absence rules: no judgement. Streaks are kept, nothing fires or
- *       closes: missing or tiny data must not page anyone, and must not close a real incident either.</li>
- *   <li>An observation not after the last one applied is ignored, so evaluating twice is harmless.</li>
+ *       closes: missing or tiny data must not page anyone, and must not close a real incident either. The
+ *       observation is not used up: once its data arrives (e.g. telemetry built later) it is judged.</li>
+ *   <li>A judged observation not after the last one judged is ignored, so evaluating twice is harmless.</li>
  * </ul>
  */
 public final class RuleEvaluator {
@@ -34,7 +35,7 @@ public final class RuleEvaluator {
         return switch (effective) {
             case BREACH -> onBreach(policy, state, at);
             case OK -> onOk(policy, state, at);
-            case LOW_SAMPLE, ABSENT -> noJudgement(state, at);
+            case LOW_SAMPLE, ABSENT -> noJudgement(state);
         };
     }
 
@@ -59,9 +60,8 @@ public final class RuleEvaluator {
         return new Decision(action, new AlertState(state.open(), 0, streak, state.cooldownUntil(), at));
     }
 
-    private static Decision noJudgement(AlertState state, Instant at) {
-        Action action = state.open() ? Action.STILL_OPEN : Action.NONE;
-        return new Decision(action, new AlertState(state.open(), state.breachStreak(), state.okStreak(),
-                state.cooldownUntil(), at));
+    // State unchanged, lastObservedAt included: the same observation can still be judged later.
+    private static Decision noJudgement(AlertState state) {
+        return new Decision(state.open() ? Action.STILL_OPEN : Action.NONE, state);
     }
 }

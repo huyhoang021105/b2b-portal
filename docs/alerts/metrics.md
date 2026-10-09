@@ -62,3 +62,7 @@ Biên này hẹp. Nếu golden đổi thì cần đo lại.
    `incidents.yaml` chính thức thì chạy lại trên file đó và báo số đó.
 5. Rule freshness F1–F3 không nằm trong file này vì không phải chuỗi giá trị theo ngày. Chúng được kiểm tra bằng
    test của `FreshnessService` (bắn / không bắn theo `job_run_log` dựng sẵn).
+6. **Ngày đã được phán xét không được đánh giá lại khi build lại.** Mỗi (rule, scope) nhớ thời điểm quan sát cuối đã
+   phán xét; một ngày được replay/backfill sau đó (revision 2) có cùng thời điểm nên bị bỏ qua. Ngày **chưa** được
+   phán xét (ví dụ D3 khi telemetry chưa build, hoặc mẫu quá nhỏ) vẫn được đánh giá ở lần chạy sau, nếu chưa có
+   ngày mới hơn của cùng scope được phán xét. Làm đúng hơn cần nhớ `revision` đã phán xét của từng ngày; chưa làm.

@@ -69,6 +69,18 @@ class AlertStoreIntegrationTest {
     }
 
     @Test
+    @DisplayName("an OK day while the alert stays open does not overwrite the breach detail")
+    void okDayKeepsBreachDetail() {
+        String scope = "vn.detail";
+        alerts.record(RULE, scope, day(0), BREACH, "unassigned_over_7d=40");
+        alerts.record(RULE, scope, day(1), BREACH, "unassigned_over_7d=40");
+        assertEquals(Action.STILL_OPEN, alerts.record(RULE, scope, day(2), OK, "unassigned_over_7d=5").action());
+
+        assertEquals("unassigned_over_7d=40", jdbc.queryForObject(
+                "SELECT detail FROM ops.alert WHERE scope_key = ? AND status = 'OPEN'", String.class, scope));
+    }
+
+    @Test
     @DisplayName("evaluating the same day twice changes nothing (scheduler re-runs are harmless)")
     void sameObservationTwice() {
         String scope = "vn.replay";

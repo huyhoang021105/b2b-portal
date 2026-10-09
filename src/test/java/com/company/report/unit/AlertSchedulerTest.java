@@ -18,7 +18,6 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -59,14 +58,27 @@ class AlertSchedulerTest {
     }
 
     @Test
-    @DisplayName("an evaluation error does not kill the scheduler thread and the lock is still released")
-    void failureReleasesTheLock() {
+    @DisplayName("a failing data-rule pass still runs the freshness rules, nothing escapes, the lock is released")
+    void dataFailureStillWatchesThePipeline() {
         when(locks.lock(any())).thenReturn(Optional.of(lock));
-        when(evaluation.evaluateDays(any(), any())).thenThrow(new IllegalStateException("db down"));
+        when(evaluation.evaluateDays(any(), any())).thenThrow(new IllegalStateException("rollup read failed"));
+        when(evaluation.evaluateFreshness()).thenReturn(new Summary(0, 0, 0));
 
         assertDoesNotThrow(scheduler::evaluate);
 
-        verify(evaluation, never()).evaluateFreshness();
+        verify(evaluation).evaluateFreshness();
+        verify(lock).unlock();
+    }
+
+    @Test
+    @DisplayName("a failing freshness pass does not escape either, and the lock is released")
+    void freshnessFailureIsContained() {
+        when(locks.lock(any())).thenReturn(Optional.of(lock));
+        when(evaluation.evaluateDays(any(), any())).thenReturn(new Summary(0, 0, 0));
+        when(evaluation.evaluateFreshness()).thenThrow(new IllegalStateException("job log read failed"));
+
+        assertDoesNotThrow(scheduler::evaluate);
+
         verify(lock).unlock();
     }
 }

@@ -16,9 +16,11 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Evaluates the alert rules on a fixed delay: the data rules over the last {@code lookbackDays} built days
- * (already applied days are ALREADY_SEEN, so a late or re-built day is still picked up), then the freshness
- * rules. With two replicas only one evaluates at a time (ShedLock {@value #LOCK_NAME}); the other skips.
+ * Evaluates the alert rules on a fixed delay: the data rules over the last {@code lookbackDays} built days,
+ * then the freshness rules, each in its own try so a broken data rule never silences F1-F3. A day that got no
+ * judgement yet (e.g. telemetry not built) is judged on a later tick; a day already judged is not re-judged
+ * when it is rebuilt or backfilled (known limit, docs/alerts/metrics.md). With two replicas only one
+ * evaluates at a time (ShedLock {@value #LOCK_NAME}); the other skips.
  */
 public class AlertScheduler {
 
@@ -52,15 +54,21 @@ public class AlertScheduler {
             return;
         }
         try {
-            LocalDate yesterday = LocalDate.now(clock).minusDays(1);
-            Summary data = evaluation.evaluateDays(yesterday.minusDays(lookbackDays - 1L), yesterday);
-            Summary freshness = evaluation.evaluateFreshness();
-            log.info("alert evaluation done data_evaluated={} data_fired={} data_resolved={} "
-                            + "freshness_fired={} freshness_resolved={}", data.evaluated(), data.fired(),
-                    data.resolved(), freshness.fired(), freshness.resolved());
-        } catch (RuntimeException ex) {
-            // The next tick retries. The pipeline itself is watched by F1-F3, not by this loop.
-            log.warn("alert evaluation failed", ex);
+            try {
+                LocalDate yesterday = LocalDate.now(clock).minusDays(1);
+                Summary data = evaluation.evaluateDays(yesterday.minusDays(lookbackDays - 1L), yesterday);
+                log.info("alert data rules done evaluated={} fired={} resolved={}",
+                        data.evaluated(), data.fired(), data.resolved());
+            } catch (RuntimeException ex) {
+                log.warn("alert data rules failed, freshness rules still run", ex);   // next tick retries
+            }
+            try {
+                Summary freshness = evaluation.evaluateFreshness();
+                log.info("alert freshness rules done evaluated={} fired={} resolved={}",
+                        freshness.evaluated(), freshness.fired(), freshness.resolved());
+            } catch (RuntimeException ex) {
+                log.warn("alert freshness rules failed", ex);
+            }
         } finally {
             lock.get().unlock();
         }
