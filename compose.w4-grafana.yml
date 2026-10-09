@@ -8,6 +8,9 @@ services:
   grafana:
     image: grafana/grafana-oss:10.4.0
     environment:
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_SSLMODE: disable
       DB_USER: b2b_portal
       DB_PASSWORD: ${W4_DB_PASSWORD:-w4-test-only}
       DB_NAME: b2b_w4_test

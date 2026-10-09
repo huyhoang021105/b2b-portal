@@ -5,13 +5,13 @@ datasources:
     type: postgres
     uid: PostgreSQL-B2B
     access: proxy
-    url: postgres:5432
+    url: ${DB_HOST}:${DB_PORT}
     user: ${DB_USER}
     secureJsonData:
-      password: ${DB_PASSWORD}
+      password: $DB_PASSWORD
     jsonData:
       database: ${DB_NAME}
-      sslmode: 'disable'
+      sslmode: ${DB_SSLMODE}
       maxOpenConns: 5
       maxIdleConns: 2
       connMaxLifetime: 14400
