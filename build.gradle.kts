@@ -1,3 +1,6 @@
+import org.gradle.language.jvm.tasks.ProcessResources
+import java.security.MessageDigest
+
 plugins {
     java
     id("org.springframework.boot") version "3.3.4"
@@ -47,6 +50,49 @@ dependencies {
     testImplementation("com.tngtech.archunit:archunit-junit5:1.3.0")
 
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+}
+
+// Package an owner-neutral B1 for new report databases without changing historical V1.
+val reportBaseline = layout.buildDirectory.file("generated-report-baseline/db/migration/B1__source_schemas.sql")
+val generateReportBaseline = tasks.register("generateReportBaseline") {
+    val source = layout.projectDirectory.file("src/main/resources/db/migration/V1__source_schemas.sql")
+    inputs.file(source)
+    inputs.property("baselineFormatVersion", 1)
+    outputs.file(reportBaseline)
+    doLast {
+        val bytes = source.asFile.readBytes()
+        val digest = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+        check(digest == "f7bf282370323919774cf7d33540c67491f82983cd02eabebde66b431339ece0") {
+            "V1 changed; do not silently regenerate an applied B1"
+        }
+        var sql = bytes.toString(Charsets.UTF_8)
+        fun remove(pattern: String, expected: Int, replacement: String = "") {
+            val regex = Regex(pattern)
+            check(regex.findAll(sql).count() == expected) { "Unexpected B1 removal count: $pattern" }
+            sql = regex.replace(sql, replacement)
+        }
+        remove("(?im)^alter\\s+(?:table|function|type|sequence)\\b[^;]*?\\bowner\\s+to\\s+b2b_portal\\s*;\\s*", 65)
+        remove("(?s)-- Application roles required by source schemas\\nDO \\$\\$.*?END \\$\\$;", 1,
+            "-- Database roles are provisioned separately from the report schema.")
+        remove("(?im)^grant\\b[^;]*\\bto\\s+portal_\\w+\\s*;\\s*", 70)
+        // Removing only TO would broaden USING (true) to PUBLIC when RLS is enabled.
+        remove("(?im)^create policy ura_casbin_loader_select_policy\\b[^;]*;\\s*", 1)
+        check(!Regex("(?i)\\b(owner\\s+to|create\\s+role|portal_casbin_loader)\\b").containsMatchIn(sql))
+        sql = sql.replace("-- V1__source_schemas.sql:", "-- B1__source_schemas.sql:")
+        val baselineDigest = MessageDigest.getInstance("SHA-256").digest(sql.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        check(baselineDigest == "2fac5230e652c9b0c3b5743008d717058901c4ba255bebb5902bb92f4412b505") {
+            "B1 output changed; use a new baseline version instead of rewriting B1"
+        }
+        val target = reportBaseline.get().asFile
+        target.parentFile.mkdirs()
+        target.writeText(sql, Charsets.UTF_8)
+    }
+}
+
+tasks.named<ProcessResources>("processResources") {
+    dependsOn(generateReportBaseline)
+    from(layout.buildDirectory.dir("generated-report-baseline"))
 }
 
 tasks.withType<Test> {
