@@ -72,9 +72,7 @@ public class PostgresFleetDailyRollupQueryAdapter implements FleetDailyRollupQue
     }
 
     public PostgresFleetDailyRollupQueryAdapter(JdbcTemplate jdbcTemplate, int timeoutSeconds) {
-        JdbcTemplate withTimeout = new JdbcTemplate(Objects.requireNonNull(jdbcTemplate.getDataSource()));
-        withTimeout.setQueryTimeout(timeoutSeconds);
-        this.jdbc = new NamedParameterJdbcTemplate(withTimeout);
+        this.jdbc = ReportQueryTimeout.jdbc(jdbcTemplate, timeoutSeconds);
     }
 
     @Override

@@ -14,6 +14,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import com.company.report.shared.adapter.in.dto.ReportParams;
 import jakarta.validation.constraints.Pattern;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.BindParam;
@@ -52,8 +53,7 @@ public class OrgOverviewController {
             LocalDate date,
 
             @NotBlank(message = "scope_path is required")
-            @Pattern(regexp = "^[a-z0-9_]{1,64}(\\.[a-z0-9_]{1,64}){0,7}$",
-                    message = "scope_path must be lowercase dot-separated labels, e.g. vn.xanh_ha_noi")
+            @Pattern(regexp = ReportParams.SCOPE_PATH_REGEX, message = ReportParams.SCOPE_PATH_MESSAGE)
             @BindParam("scope_path")
             String scopePath) {
     }

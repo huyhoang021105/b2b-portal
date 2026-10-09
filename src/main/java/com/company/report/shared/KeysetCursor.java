@@ -9,8 +9,10 @@ import java.util.Objects;
 
 /**
  * Opaque "after this row" position of a keyset-paged report list: the order it belongs to, the sort value and id
- * of the last row returned, and a fingerprint of the query. Refused (IllegalArgumentException, 422) when edited
- * or replayed against another order or query. It grants nothing; access is checked on every request.
+ * of the last row returned, and a fingerprint of the query. Refused (IllegalArgumentException, 422) when it is
+ * malformed or replayed against another order or query (other scope, scope mode or filter). The fingerprint is not
+ * a signature: a client can still move lastValue/lastId to skip or repeat rows, but only inside its own query,
+ * because access is checked on every request. Sign it with a server secret if positions must be tamper-proof.
  *
  * @param lastValue sort value of the last row (0 when the order is by id only)
  */
