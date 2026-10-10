@@ -31,6 +31,15 @@ services:
       DB_USER: ${DB_USER:-b2b_portal}
       DB_PASSWORD: ${DB_PASSWORD:-postgres}
       SPRING_FLYWAY_ENABLED: "true"
+      # Week 4 operations, all off by default: empty tokens keep every write endpoint closed (401).
+      JOBS_SCHEDULER_ENABLED: ${JOBS_SCHEDULER_ENABLED:-false}
+      JOBS_REPLAY_ENABLED: ${JOBS_REPLAY_ENABLED:-false}
+      BACKFILL_TOKEN: ${BACKFILL_TOKEN:-}
+      ERROR_CASE_WRITE_TOKEN: ${ERROR_CASE_WRITE_TOKEN:-}
+      # J1 report API callers "token:user_account_id,..."; empty refuses every J1 report request (401).
+      REPORT_API_TOKENS: ${REPORT_API_TOKENS:-}
+      # Alert loop (D1-D3, F1-F3); off by default, the demo data is historical so F3 would fire.
+      ALERTS_EVALUATION_ENABLED: ${ALERTS_EVALUATION_ENABLED:-false}
     ports:
       - "${SERVER_PORT:-8080}:8080"
     depends_on:

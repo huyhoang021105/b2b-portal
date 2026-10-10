@@ -1,5 +1,6 @@
 package com.company.report.fleet.application.usecase;
 
+import com.company.report.access.domain.ScopeFilter;
 import com.company.report.fleet.application.port.FleetDailyRollupQueryPort;
 import com.company.report.fleet.application.port.FleetOverviewUseCase;
 import com.company.report.fleet.domain.FleetDailyRollup;
@@ -18,7 +19,15 @@ public class FleetOverviewService implements FleetOverviewUseCase {
     }
 
     @Override
-    public List<FleetDailyRollup> overview(LocalDate snapshotDate, ScopePath scope) {
-        return queryPort.findByDate(Objects.requireNonNull(snapshotDate), Objects.requireNonNull(scope));
+    public List<FleetDailyRollup> overview(LocalDate snapshotDate, ScopeFilter filter) {
+        return queryPort.findByDate(Objects.requireNonNull(snapshotDate), Objects.requireNonNull(filter));
+    }
+
+    @Override
+    public List<FleetDailyRollup> trend(ScopePath scope, LocalDate from, LocalDate to) {
+        if (Objects.requireNonNull(to).isBefore(Objects.requireNonNull(from))) {
+            throw new IllegalArgumentException("to (" + to + ") is before from (" + from + ")");
+        }
+        return queryPort.findTrend(Objects.requireNonNull(scope), from, to);
     }
 }

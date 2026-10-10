@@ -45,6 +45,10 @@ operations:
   error-case-token: ${ERROR_CASE_WRITE_TOKEN:}
   backfill-token: ${BACKFILL_TOKEN:}
 
+# J1 report API callers: "token:user_account_id,..." (scopes come from authz.user_role_assignment). Empty = 401.
+reports:
+  api-tokens: ${REPORT_API_TOKENS:}
+
 error-cases:
   outbox-retry-limit: ${OUTBOX_RETRY_LIMIT:3}
   sla:

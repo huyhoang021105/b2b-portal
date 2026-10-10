@@ -31,6 +31,8 @@ Tuần 3 mỗi job J1 xoá rồi ghi lại cả ngày D trong một transaction.
 
 **Khoảng trống hiện tại (để nhóm E làm):** chưa có gì tính L, chưa có gì phát hiện ngày sau D đã cũ. Chạy runner với `JOBS_RUN_FROM=D`, `JOBS_RUN_TO=L` là cách làm tay đúng duy nhất hiện nay.
 
+**Cập nhật (tuần 5):** J2 đã làm backfill `POST /internal/jobs/{job}/backfill` (`PostgresBackfillService`). `expandedTo` tính L = ngày `fleet_vehicle_snapshot` SUCCESS lớn nhất (C1), từ chối khi dải mở rộng vượt 30 ngày (C3) và khi thiếu D−1 (C5). J1 không giữ một bản tính cascade riêng để tránh hai logic lệch nhau; mọi thay đổi quy tắc C1–C5 sửa ở đó. Còn mở: chưa có gì tự phát hiện ngày sau D đã cũ, người vận hành vẫn phải chỉ ra D.
+
 ## Quyết định — xe xoá và tạo lại cùng `vehicle_id`
 
 `S(D)` là tập xe trong snapshot ngày D: bản tin hợp lệ cuối cùng trước `(D+1) 00:00 +07` có `deleted_at` NULL hoặc `deleted_at >= D 00:00 +07` (`PostgresVehicleStateSourceAdapter`).

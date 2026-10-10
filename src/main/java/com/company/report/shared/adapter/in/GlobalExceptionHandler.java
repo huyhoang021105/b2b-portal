@@ -5,6 +5,7 @@ import com.company.report.shared.adapter.in.web.TraceIdFilter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
+import org.springframework.dao.QueryTimeoutException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -127,6 +128,15 @@ public class GlobalExceptionHandler {
         int code = ex instanceof PipelineBusyException ? 409 : 503;
         return ResponseEntity.status(code).body(new ErrorEnvelopeResponse(code, code == 409 ? "Conflict" : "Service Unavailable",
                 ex.getMessage(), List.of(), getOrCreateTraceId(), Instant.now()));
+    }
+
+    // A report query cancelled by its JDBC timeout: tell the client to retry later, never a 500 with SQL in it.
+    @ExceptionHandler(QueryTimeoutException.class)
+    public ResponseEntity<ErrorEnvelopeResponse> handleQueryTimeout(QueryTimeoutException ex) {
+        String traceId = getOrCreateTraceId();
+        log.warn("Report query timed out: traceId={}", traceId);
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(new ErrorEnvelopeResponse(503,
+                "Service Unavailable", "report query timed out, retry later", List.of(), traceId, Instant.now()));
     }
 
     @ExceptionHandler({MissingRequestHeaderException.class,MethodArgumentTypeMismatchException.class})
