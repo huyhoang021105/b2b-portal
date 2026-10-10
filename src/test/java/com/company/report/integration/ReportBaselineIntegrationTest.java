@@ -82,7 +82,13 @@ class ReportBaselineIntegrationTest {
             assertFalse(report.queryForObject("SELECT rolsuper OR rolcreaterole OR rolcreatedb FROM pg_roles WHERE rolname=current_user",Boolean.class));
             assertEquals(0,report.queryForObject("SELECT count(*) FROM pg_auth_members WHERE member=(SELECT oid FROM pg_roles WHERE rolname=current_user)",Integer.class));
             assertEquals("SQL_BASELINE",report.queryForObject("SELECT type FROM public.flyway_schema_history WHERE version='1'",String.class));
-            assertEquals(21,report.queryForObject("SELECT max(version::int) FROM public.flyway_schema_history WHERE success",Integer.class));
+            // Latest migration in the repo, not a fixed number: every new V<n> would otherwise break this test.
+            int latest;
+            try (var files=java.nio.file.Files.list(java.nio.file.Path.of("src/main/resources/db/migration"))) {
+                latest=files.map(p -> p.getFileName().toString()).filter(n -> n.matches("V\\d+__.*\\.sql"))
+                        .mapToInt(n -> Integer.parseInt(n.substring(1,n.indexOf("__")))).max().orElseThrow();
+            }
+            assertEquals(latest,report.queryForObject("SELECT max(version::int) FROM public.flyway_schema_history WHERE success",Integer.class));
             assertEquals(0,report.queryForObject("""
                     SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
                     WHERE n.nspname IN ('identity','authz','biz','ops','telemetry','rpt')

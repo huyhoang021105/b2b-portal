@@ -1,0 +1,101 @@
+# Chuỗi 14 ngày có bẫy để đo precision / recall / MTTD của các rule dữ liệu J1 (D1, D2, D3).
+# Dữ liệu tổng hợp, không lấy từ nguồn thật. Mỗi phần tử của mảng là một ngày (chỉ số 0..13).
+#   incident: 1 = ngày đó có sự cố thật (nhãn do người viết đặt TRƯỚC khi chạy rule), 0 = bình thường.
+#   D1: values = unassigned_over_7d, vehicles = total_vehicles của scope.
+#   D2: values = removed_1d (null = chưa có D-1), vehicles = total_vehicles ngày D-1.
+#   D3: values = telemetry vehicles_total (null = thiếu dòng), fleet = total_vehicles, built = job telemetry SUCCESS.
+# Nhãn được đặt theo nghiệp vụ, không chỉnh theo kết quả rule: chuỗi nào rule bỏ sót hoặc báo nhầm
+# thì để nguyên và ghi lý do vào docs/alerts/metrics.md.
+series:
+  - name: d1_real_spike
+    rule: D1_UNASSIGNED_SPIKE
+    note: Một chi nhánh ngừng gán driver, 8 xe bị bỏ quên trong 4 ngày rồi được xử lý.
+    vehicles: 90
+    values:   [1, 1, 1, 2, 1, 1, 1, 9, 10, 10, 9, 2, 1, 1]
+    incident: [0, 0, 0, 0, 0, 0, 0, 1,  1,  1, 1, 0, 0, 0]
+
+  - name: d1_one_day_noise
+    rule: D1_UNASSIGNED_SPIKE
+    note: "Bẫy consecutive: một ngày tăng vọt do dữ liệu gán driver đến muộn, hôm sau tự hết."
+    vehicles: 90
+    values:   [1, 1, 1, 1, 1, 1, 1, 8, 1, 1, 1, 1, 1, 1]
+    incident: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+
+  - name: d1_small_scope
+    rule: D1_UNASSIGNED_SPIKE
+    note: "Bẫy min_sample: scope 12 xe. Theo định nghĩa không đánh giá scope dưới 20 xe, theo dõi trên dashboard."
+    vehicles: 12
+    values:   [0, 0, 0, 0, 0, 0, 0, 6, 6, 6, 0, 0, 0, 0]
+    incident: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+
+  - name: d1_gradual_drift
+    rule: D1_UNASSIGNED_SPIKE
+    note: Xe chưa gán tăng dần mỗi ngày một ít. Là sự cố thật nhưng median 7 ngày trôi theo nên rule không thấy.
+    vehicles: 90
+    values:   [1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7]
+    incident: [0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1]
+
+  - name: d1_relapse
+    rule: D1_UNASSIGNED_SPIKE
+    note: "Bẫy recovery/cooldown: sự cố, hồi phục 2 ngày, rồi tái phát ngay khi cooldown hết."
+    vehicles: 90
+    values:   [1, 1, 1, 9, 9, 1, 1, 9, 9, 9, 1, 1, 1, 1]
+    incident: [0, 0, 0, 1, 1, 0, 0, 1, 1, 1, 0, 0, 0, 0]
+
+  - name: d1_missing_baseline
+    rule: D1_UNASSIGNED_SPIKE
+    note: "Bẫy NULL: 4 ngày đầu chưa có rollup. Không được coi NULL là 0 để rồi thấy 6 là tăng vọt."
+    vehicles: 90
+    values:   [null, null, null, null, 1, 6, 6, 1, 1, 1, 1, 1, 1, 1]
+    incident: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+
+  - name: d2_mass_delete
+    rule: D2_REMOVED_SPIKE
+    note: Một đợt xoá nhầm 12 xe trong một ngày.
+    vehicles: 90
+    values:   [0, 0, 1, 0, 0, 0, 0, 0, 12, 0, 0, 0, 0, 0]
+    incident: [0, 0, 0, 0, 0, 0, 0, 0,  1, 0, 0, 0, 0, 0]
+
+  - name: d2_null_first_day
+    rule: D2_REMOVED_SPIKE
+    note: "Bẫy NULL: ngày đầu chưa có D-1 nên removed_1d là NULL, không phải 0."
+    vehicles: 90
+    values:   [null, 0, 0, 2, 0, 1, 0, 0, 2, 0, 0, 0, 1, 0]
+    incident: [0,    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+
+  - name: d2_small_branch
+    rule: D2_REMOVED_SPIKE
+    note: "Bẫy min_sample: chi nhánh 15 xe, xoá 3-4 xe là thay xe định kỳ."
+    vehicles: 15
+    values:   [0, 0, 3, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0]
+    incident: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+
+  - name: d2_borderline_retirement
+    rule: D2_REMOVED_SPIKE
+    note: Thanh lý đúng 3 xe cũ theo kế hoạch. Không phải sự cố nhưng chạm ngưỡng tối thiểu 3.
+    vehicles: 90
+    values:   [0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    incident: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+
+  - name: d2_country_scope
+    rule: D2_REMOVED_SPIKE
+    note: Cả nước 190 xe, ngưỡng là 6. Xoá 7 xe là sự cố, các ngày xoá 1-2 xe thì không.
+    vehicles: 190
+    values:   [0, 1, 0, 2, 0, 7, 0, 1, 0, 0, 2, 0, 0, 1]
+    incident: [0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0]
+
+  - name: d3_mismatch
+    rule: D3_FLEET_TELEMETRY_MISMATCH
+    note: Telemetry thiếu một xe, rồi mất cả dòng rollup dù job báo SUCCESS.
+    fleet: 95
+    values:   [95, 95, 95, 95, 95, 94, null, 95, 95, 95, 95, 95, 95, 95]
+    built:    [1,  1,  1,  1,  1,  1,  1,    1,  1,  1,  1,  1,  1,  1]
+    incident: [0,  0,  0,  0,  0,  1,  1,    0,  0,  0,  0,  0,  0,  0]
+
+  - name: d3_telemetry_not_built
+    rule: D3_FLEET_TELEMETRY_MISMATCH
+    note: "Bẫy absence: job telemetry chưa chạy 2 ngày. Đó là việc của rule freshness, không phải lệch số."
+    fleet: 95
+    values:   [95, 95, null, null, 95, 95, 95, 95, 95, 95, 95, 95, 95, 95]
+    built:    [1,  1,  0,    0,    1,  1,  1,  1,  1,  1,  1,  1,  1,  1]
+    incident: [0,  0,  0,    0,    0,  0,  0,  0,  0,  0,  0,  0,  0,  0]
