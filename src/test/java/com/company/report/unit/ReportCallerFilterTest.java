@@ -32,31 +32,37 @@ class ReportCallerFilterTest {
     }
 
     @Test
-    @DisplayName("missing or unknown token on a J1 report path: 401 envelope, the controller is never reached")
+    @DisplayName("all report prefixes fail closed, including resource roots and future routes")
     void unknownToken() throws Exception {
-        for (String header : new String[]{null, "Bearer nope", "tok-a"}) {
-            MockFilterChain chain = new MockFilterChain();
-            MockHttpServletResponse res = new MockHttpServletResponse();
+        for (String path : new String[]{"/reports", "/reports/error-cases", "/reports/telemetry-overview",
+                "/action-list", "/action-list/case-id", "/telemetry", "/telemetry/daily", "/requests", "/requests/top-errors"}) {
+            for (String header : new String[]{null, "Bearer nope", "tok-a"}) {
+                MockFilterChain chain = new MockFilterChain();
+                MockHttpServletResponse res = new MockHttpServletResponse();
 
-            filter.doFilter(request("/reports/vehicles", header), res, chain);
+                filter.doFilter(request(path, header), res, chain);
 
-            assertEquals(401, res.getStatus(), String.valueOf(header));
-            assertNull(chain.getRequest());
+                assertEquals(401, res.getStatus(), path + ": " + header);
+                assertNull(chain.getRequest());
+            }
         }
     }
 
     @Test
-    @DisplayName("other paths are not this filter's business (J2 endpoints, health)")
+    @DisplayName("health, ingest, operator routes and similar names stay outside report auth")
     void otherPathsUntouched() throws Exception {
-        MockFilterChain chain = new MockFilterChain();
+        for (String path : new String[]{"/health/ready", "/api/v1/events", "/error-cases/case-id",
+                "/internal/jobs/pipeline/backfill", "/reports-extra", "/action-list-extra"}) {
+            MockFilterChain chain = new MockFilterChain();
 
-        filter.doFilter(request("/reports/error-cases", null), new MockHttpServletResponse(), chain);
+            filter.doFilter(request(path, null), new MockHttpServletResponse(), chain);
 
-        assertNotNull(chain.getRequest());
+            assertNotNull(chain.getRequest());
+        }
     }
 
     @Test
-    @DisplayName("no token configured: every J1 report request is refused; a malformed config fails at startup")
+    @DisplayName("no token configured: report requests are refused; a malformed config fails at startup")
     void configuration() throws Exception {
         MockHttpServletResponse res = new MockHttpServletResponse();
         new ReportCallerFilter("", JSON).doFilter(request("/reports/users", "Bearer "), res, new MockFilterChain());
