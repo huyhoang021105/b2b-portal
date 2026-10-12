@@ -75,6 +75,22 @@ vào Secrets Manager, inject **chỉ backend** và bật `JOBS_REPLAY_ENABLED=tr
 Không đưa hai token vào Grafana/FE, dashboard JSON, URL, Git hoặc log.
 Credential DB Grafana và mật khẩu admin Grafana cũng do DevOps quản lý bằng secret.
 
+## Monitoring Prometheus và Loki
+
+Backend expose `/actuator/prometheus` cùng `health,info`, dùng Micrometer registry theo BOM Spring Boot.
+DevOps cấu hình Prometheus scrape backend qua service nội bộ, path `/actuator/prometheus`;
+endpoint hiện không yêu cầu report token, cần giữ route monitoring trong mạng nội bộ khi cấu hình ingress.
+
+`grafana/provisioning/datasources/monitoring.yaml` khai báo hai datasource proxy:
+`b2b-report-prometheus` → `http://b2b-report-prometheus:9090`,
+`b2b-report-loki` → `http://b2b-report-loki:3100`. Grafana phải resolve và truy cập được hai service này.
+DevOps triển khai Prometheus, Loki và agent đẩy log; thêm datasource không tự cấu hình scrape hoặc thu log.
+Compose hiện không chạy hai service monitoring này.
+
+JSON vận hành đặt trong `grafana/provisioning/operations-dashboards`, provider riêng đưa vào folder
+`B2B Operations`; ba dashboard báo cáo giữ folder `B2B Portal`. Chưa thêm dashboard vận hành cụ thể.
+Image/volume Grafana cần chứa toàn bộ `grafana/provisioning`, gồm cả thư mục mới.
+
 Tài liệu tham khảo: [provisioning](https://grafana.com/docs/grafana/latest/administration/provisioning/),
 [PostgreSQL datasource](https://grafana.com/docs/grafana/latest/datasources/postgres/configure/).
 
