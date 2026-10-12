@@ -21,6 +21,7 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 import com.company.report.shared.application.PipelineBusyException;
 import com.company.report.shared.application.OperationsUnavailableException;
 import org.springframework.web.bind.MissingRequestHeaderException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -143,6 +144,12 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorEnvelopeResponse> handleRequestParameterException(Exception ex) {
         return ResponseEntity.unprocessableEntity().body(ErrorEnvelopeResponse.unprocessableEntity(
                 "Missing or invalid request parameter",List.of(),getOrCreateTraceId()));
+    }
+
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<ErrorEnvelopeResponse> handleMissingParameter(MissingServletRequestParameterException ex) {
+        return ResponseEntity.badRequest().body(new ErrorEnvelopeResponse(400, "Bad Request",
+                "Missing required request parameter: " + ex.getParameterName(), List.of(), getOrCreateTraceId(), Instant.now()));
     }
 
     @ExceptionHandler(com.company.report.shared.adapter.in.web.OperatorCredentialFilter.AccessDenied.class)

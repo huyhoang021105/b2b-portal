@@ -21,15 +21,14 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Authenticates callers of the J1 report endpoints. The bearer token maps to a user account on the server
+ * Authenticates callers of report endpoints. The bearer token maps to a user account on the server
  * (REPORT_API_TOKENS = "token:userId,..."); the client never states who it is or which scopes it has.
- * Missing or unknown token: 401. No token configured: every J1 report request is refused (fail closed).
+ * Missing or unknown token: 401. No token configured: every report request is refused (fail closed).
  */
 public class ReportCallerFilter extends OncePerRequestFilter {
 
     public static final String CALLER = ReportCallerFilter.class.getName() + ".caller";
-    static final List<String> PROTECTED = List.of("/reports/fleet-overview", "/reports/fleet-trend",
-            "/reports/vehicles", "/reports/org-overview", "/reports/users");
+    static final List<String> PROTECTED = List.of("/reports", "/action-list", "/telemetry", "/requests");
 
     private final Map<String, Long> users;
     private final ObjectMapper json;
@@ -53,7 +52,7 @@ public class ReportCallerFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
         String path = req.getServletPath().isEmpty()
                 ? req.getRequestURI().substring(req.getContextPath().length()) : req.getServletPath();
-        if (PROTECTED.stream().noneMatch(path::equals)) {
+        if (PROTECTED.stream().noneMatch(prefix -> path.equals(prefix) || path.startsWith(prefix + "/"))) {
             chain.doFilter(req, res);
             return;
         }

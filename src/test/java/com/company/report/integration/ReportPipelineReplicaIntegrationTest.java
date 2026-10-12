@@ -47,6 +47,7 @@ class ReportPipelineReplicaIntegrationTest {
             .withCopyFileToContainer(MountableFile.forHostPath(Path.of("build/libs/report-service-0.0.1-SNAPSHOT.jar")),"/app.jar")
             .withEnv("DB_HOST",host).withEnv("DB_NAME","replica_test").withEnv("DB_USER","b2b_portal").withEnv("DB_PASSWORD","test")
             .withEnv("ERROR_CASE_WRITE_TOKEN",ERROR_TOKEN).withEnv("BACKFILL_TOKEN",BACKFILL_TOKEN)
+            .withEnv("REPORT_API_TOKENS","replica-read:7005")
             .withEnv("JOBS_REPLAY_ENABLED","true").withEnv("JOBS_SCHEDULER_ENABLED","true")
             .withEnv("JOBS_SCHEDULER_CRON","0 0 2 1 1 *").withEnv("JOBS_LOCK_MAXIMUM","PT8S").withEnv("JOBS_LOCK_MINIMUM","PT0S")
             .withCommand("java","-Xmx192m","-jar","/app.jar")
@@ -113,8 +114,9 @@ class ReportPipelineReplicaIntegrationTest {
         assertEquals(404,send(second,"PATCH","/error-cases/unknown",ERROR_TOKEN,update,UUID.randomUUID().toString()).statusCode());
         assertEquals(200,send(first,"PATCH",path,ERROR_TOKEN,"{\"status\":\"WONT_FIX\"}",UUID.randomUUID().toString()).statusCode());
         assertEquals(409,send(second,"PATCH",path,ERROR_TOKEN,update,UUID.randomUUID().toString()).statusCode());
-        var get = HTTP.send(HttpRequest.newBuilder(URI.create("http://" + first.getHost() + ":" + first.getMappedPort(8080) + "/reports/error-cases")).GET().build(),HttpResponse.BodyHandlers.ofString());
+        var get = send(first,"GET","/reports/error-cases?scope_path=vn.xanh_ha_noi.cau_giay","replica-read","",null);
         assertEquals(200,get.statusCode()); assertTrue(get.body().contains("\"due_at\"")); assertTrue(get.body().contains("\"assignee_user_id\":\"oncall\""));
+        assertEquals(401,send(first,"GET","/%72eports/error-cases?scope_path=vn.xanh_ha_noi.cau_giay",null,"",null).statusCode());
     }
     @Test @Order(3) void killOwnerKeepsLeaseUntilExpiryAndRestartCanRunAgain() throws Exception {
         LocalDate day = DAY.plusDays(1);

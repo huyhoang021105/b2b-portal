@@ -4,9 +4,12 @@ import com.company.report.errorcase.application.port.ErrorCaseRepositoryPort;
 import com.company.report.errorcase.domain.ErrorCase;
 import com.company.report.errorcase.domain.ErrorCaseStatus;
 import com.company.report.errorcase.domain.ErrorSeverity;
+import com.company.report.access.domain.ScopeFilter;
+import com.company.report.shared.adapter.out.ReportQueryTimeout;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.Timestamp;
@@ -16,13 +19,13 @@ import java.util.Optional;
 
 public class PostgresErrorCaseRepositoryAdapter implements ErrorCaseRepositoryPort {
 
-    private static final String SQL_SELECT_ALL = """
+    private static final String SELECT = """
             SELECT id, fingerprint, source, component, error_code, severity, status,
                    occurrence_count, first_seen_at, last_seen_at, tenant_path::text, assignee_user_id,
                    resolution_note, due_at, resolved_at, resolved_by
             FROM ops.error_case
-            ORDER BY last_seen_at DESC
             """;
+    private static final String SQL_SELECT_ALL = SELECT + " ORDER BY last_seen_at DESC";
 
     private static final String SQL_SELECT_BY_COMPONENT = """
             SELECT id, fingerprint, source, component, error_code, severity, status,
@@ -75,6 +78,17 @@ public class PostgresErrorCaseRepositoryAdapter implements ErrorCaseRepositoryPo
 
     public PostgresErrorCaseRepositoryAdapter(JdbcTemplate jdbcTemplate) {
         this.jdbcTemplate = Objects.requireNonNull(jdbcTemplate, "jdbcTemplate must not be null");
+    }
+
+    @Override
+    public List<ErrorCase> findScoped(ScopeFilter filter, String component) {
+        String sql = SELECT
+                + " WHERE tenant_path " + (filter.includeDescendants() ? "<@" : "=") + " CAST(:scope AS ltree)"
+                + " AND (:component IS NULL OR component = :component) ORDER BY last_seen_at DESC, id";
+        var params = new MapSqlParameterSource()
+                .addValue("scope", filter.path().toString())
+                .addValue("component", component == null || component.isBlank() ? null : component, java.sql.Types.VARCHAR);
+        return ReportQueryTimeout.run(() -> ReportQueryTimeout.jdbc(jdbcTemplate, 5).query(sql, params, ROW_MAPPER));
     }
 
     @Override

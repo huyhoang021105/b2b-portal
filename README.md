@@ -89,7 +89,7 @@ Xem `.env.example`. Các nhóm chính:
 | `JOBS_REPLAY_ENABLED` | `false` | Bật `POST /internal/jobs/pipeline/replay` |
 | `BACKFILL_TOKEN`, `ERROR_CASE_WRITE_TOKEN` | rỗng | Credential API ghi. Rỗng thì trả 401 (đóng). Hai giá trị phải khác nhau |
 | `JOBS_LOCK_MAXIMUM`, `JOBS_LOCK_MINIMUM` | PT10M / PT30S | Lease ShedLock |
-| `REPORT_API_TOKENS` | rỗng | Người gọi Report API J1: `token:user_account_id,...`. Rỗng thì mọi request J1 trả 401 (đóng) |
+| `REPORT_API_TOKENS` | rỗng | Người gọi Report API J1/J2: `token:user_account_id,...`. Rỗng thì các route report trả 401 (đóng) |
 | `ALERTS_EVALUATION_ENABLED` | `false` | Vòng đánh giá alert 15 phút (D1–D3, F1–F3). Dữ liệu demo là lịch sử nên F3 sẽ bắn ngay khi bật |
 
 Chi tiết lease, retry, SLA: [docs/w4-tuesday.md](docs/w4-tuesday.md).
@@ -107,20 +107,22 @@ Chi tiết lease, retry, SLA: [docs/w4-tuesday.md](docs/w4-tuesday.md).
 | `GET` | `/reports/users?date&scope_path[&never_logged_in&role&cursor&limit]` | Tài khoản, chỉ `email_domain`, không tên/email (J1) |
 | `GET` | `/_meta/freshness` | Độ tươi dữ liệu từng job: `OK`/`LATE`/`FAILING`/`NOT_RUN` |
 | `GET` | `/reports/telemetry-overview?date=…&scope_path=…` | Telemetry một ngày/scope (J2) |
-| `GET` | `/reports/error-cases?component=…` | Action List (J2) |
+| `GET` | `/reports/error-cases?scope_path=…&component=…` | Action List (J2) |
 | `PATCH` | `/error-cases/{id}` | Đổi trạng thái/assignee/note. Cần `Bearer ERROR_CASE_WRITE_TOKEN` + `Idempotency-Key` |
 | `POST` | `/internal/jobs/pipeline/replay` | Chạy lại pipeline `{from,to}` (1–30 ngày). Cần `Bearer BACKFILL_TOKEN`, đang chạy thì trả 409 |
 | `POST` | `/internal/jobs/{job}/backfill` | Backfill có audit và `Idempotency-Key`, tự mở rộng dải theo cascade (J2) |
 
 Lỗi trả theo envelope chung, không lộ stack trace. Log JSON có `traceId`.
 
-### Report API J1: xác thực và phạm vi
+### Report API: xác thực và phạm vi
 
 Mọi response J1 có dạng `{"data": ..., "meta": {"data_as_of", "generated_at", "revision", "next_cursor"}}`.
 `data_as_of` là thời điểm build xong dữ liệu đang trả; `revision` là số lần ngày đó đã được build thành công.
 
 Người gọi gửi `Authorization: Bearer <token>`; server tra `REPORT_API_TOKENS` ra `user_account_id` rồi đọc quyền
 đang hiệu lực từ `authz.user_role_assignment`. Tham số `scope_path` chỉ được **thu hẹp** phạm vi:
+
+Auth bảo vệ cả root và route con của `/reports`, `/action-list`, `/telemetry`, `/requests`. Hai API J2 cũ giữ mảng `snake_case`, yêu cầu `scope_path` (thiếu → 400). Telemetry `SELF_ONLY` tính từ snapshot thuộc đúng node và revision cao nhất, không trả số rollup gồm các node con. Không có DB thì fallback in-memory không phục vụ projection `SELF_ONLY`. Script demo dùng token đọc riêng; Grafana tiếp tục đọc PostgreSQL trực tiếp.
 
 | scope_mode của quyền | Được hỏi | Dòng trả về |
 |---|---|---|
