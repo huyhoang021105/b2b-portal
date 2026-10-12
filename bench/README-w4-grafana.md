@@ -9,6 +9,8 @@ Dùng một project/volume riêng; không chạy fixture hoặc reset trên DB/d
 ```bash
 export BACKFILL_TOKEN="$(python3 -c 'import uuid; print(uuid.uuid4())')"
 export ERROR_CASE_WRITE_TOKEN="$(python3 -c 'import uuid; print(uuid.uuid4())')"
+export REPORT_READ_TOKEN="$(python3 -c 'import uuid; print(uuid.uuid4())')"
+export REPORT_API_TOKENS="${REPORT_READ_TOKEN}:7005"
 export W4_TEST_SUBNET=169.254.110.0/24
 # Build app hiện tại; PostgreSQL/Grafana nằm trong cùng project riêng.
 docker compose -p b2b-w4-grafana-demo -f compose.w4-test.yml -f compose.w4-grafana.yml up -d --build postgres app grafana
@@ -17,6 +19,8 @@ docker compose -p b2b-w4-grafana-demo -f compose.w4-test.yml -f compose.w4-grafa
 ```
 
 Đặt URL app theo port vừa in; giữ cùng `run-id` trong cả năm phase. D mặc định là hôm qua tại Asia/Ho_Chi_Minh; demo vào ngày khác phải seed lại D mới.
+
+Hai API đọc yêu cầu bearer token và `scope_path`. Mapping trên dùng user 7005 có grant seed cho scope demo local; UAT cần principal/grants phù hợp do team cấu hình. `REPORT_READ_TOKEN` chỉ dành cho script; `REPORT_API_TOKENS` chỉ inject backend. Grafana đọc PostgreSQL trực tiếp, không cần token API.
 
 ```bash
 python3 bench/demo_w4.py --url http://127.0.0.1:APP_PORT --run-id demo-20261008 --phase baseline > /tmp/w4-baseline.json

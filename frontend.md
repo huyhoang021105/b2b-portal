@@ -41,9 +41,11 @@ flowchart LR
 |---|---|---|
 | `/reports/fleet-overview` | `date` và `scope_path` bắt buộc; trả list 17 field `snake_case` | J1 phụ trách; contract đọc hiện tại giữ nguyên |
 | `/reports/telemetry-overview` | `date` và `scope_path`; trả list `snake_case` đồng bộ (`rollup_date`, `scope_path`, `vehicles_total`, `vehicles_reporting`, `reporting_rate_pct`, `avg_soh_pct`) | Chốt chuẩn mảng trực tiếp & `snake_case` giống Fleet; adapter UI hỗ trợ fallback nếu baseline cũ trả `{data, meta}` hoặc `camelCase` |
-| `/reports/error-cases` | `component` tùy chọn; trả list `snake_case` (`error_code`, `occurrence_count`, `first_seen_at`, `assignee_user_id`, ...) | List trực tiếp, filter theo component |
+| `/reports/error-cases` | `scope_path` bắt buộc, `component` tùy chọn; trả list `snake_case` (`error_code`, `occurrence_count`, `first_seen_at`, `assignee_user_id`, ...) | List trực tiếp, filter theo component |
 
 Thống nhất contract cả ba API trả về mảng trực tiếp và sử dụng `snake_case`. Frontend xây dựng adapter client chuẩn hóa dữ liệu, đồng thời có cơ chế phòng thủ tự nhận diện `res.data ?? res` và fallback `camelCase` để tương thích mượt mà trong quá trình phát triển.
+
+Tuần 5: hai API J2 cũ yêu cầu bearer token từ `REPORT_API_TOKENS` và scope được cấp quyền. Grafana đọc datasource PostgreSQL trực tiếp, không inject token API vào dashboard.
 
 ### 3.2. Field, kiểu và đơn vị
 

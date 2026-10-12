@@ -10,6 +10,8 @@ from zoneinfo import ZoneInfo
 
 
 def run(args):
+    if not os.environ.get("REPORT_READ_TOKEN"):
+        raise ValueError("missing REPORT_READ_TOKEN")
     def request(method, path, body=None, capability=None, key=None):
         headers = {"Content-Type": "application/json"}
         if capability:
@@ -52,14 +54,16 @@ def run(args):
         if args.phase == "replay" and not result["reading"]["is_duplicate"]:
             raise AssertionError("run correction before replay")
     elif args.phase == "lifecycle":
-        cases = request("GET", "/reports/error-cases?component=demo-w4")
+        cases = request("GET", "/reports/error-cases?" + urllib.parse.urlencode(
+            {"component": "demo-w4", "scope_path": args.scope}), capability="REPORT_READ_TOKEN")
         selected = next(c for c in cases if c["error_code"] == args.run_id)
         result["case"] = request("PATCH", "/error-cases/" + selected["id"],
             {"status": "ACKNOWLEDGED", "assignee_user_id": "demo-oncall", "resolution_note": "Review fixture"},
             "ERROR_CASE_WRITE_TOKEN", "acknowledge")
     elif args.phase == "backfill":
         result["job"] = backfill("pipeline", "review-backfill")
-    rollups = request("GET", "/reports/telemetry-overview?" + urllib.parse.urlencode({"date": args.day, "scope_path": args.scope}))
+    rollups = request("GET", "/reports/telemetry-overview?" + urllib.parse.urlencode(
+        {"date": args.day, "scope_path": args.scope}), capability="REPORT_READ_TOKEN")
     result["kpi"] = next(r for r in rollups if r["scope_path"] == args.scope)
     return result
 
