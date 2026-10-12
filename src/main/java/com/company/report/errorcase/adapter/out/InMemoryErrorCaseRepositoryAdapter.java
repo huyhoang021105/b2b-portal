@@ -2,6 +2,8 @@ package com.company.report.errorcase.adapter.out;
 
 import com.company.report.errorcase.application.port.ErrorCaseRepositoryPort;
 import com.company.report.errorcase.domain.ErrorCase;
+import com.company.report.access.domain.ScopeFilter;
+import com.company.report.shared.ScopePath;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -18,6 +20,12 @@ public class InMemoryErrorCaseRepositoryAdapter implements ErrorCaseRepositoryPo
         if (seedData != null) {
             this.store.addAll(seedData);
         }
+    }
+
+    @Override
+    public List<ErrorCase> findScoped(ScopeFilter filter, String component) {
+        return store.stream().filter(c -> c.getTenantPath() != null && filter.covers(ScopePath.parse(c.getTenantPath())))
+                .filter(c -> component == null || component.isBlank() || component.equals(c.getComponent())).toList();
     }
 
     @Override

@@ -2,6 +2,7 @@ package com.company.report.telemetry.adapter.out;
 
 import com.company.report.telemetry.application.port.TelemetryRepositoryPort;
 import com.company.report.telemetry.domain.TelemetryDailyRollup;
+import com.company.report.access.domain.ScopeFilter;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -20,6 +21,13 @@ public class InMemoryTelemetryRepositoryAdapter implements TelemetryRepositoryPo
         if (seed != null) {
             this.store.addAll(seed);
         }
+    }
+
+    @Override
+    public List<TelemetryDailyRollup> findByDate(LocalDate date, ScopeFilter filter) {
+        // Smoke fallback has no vehicle/revision snapshots to rebuild SELF_ONLY metrics; fail closed.
+        if (!filter.includeDescendants()) return List.of();
+        return findByDate(date).stream().filter(r -> filter.covers(r.getScopePath())).toList();
     }
 
     @Override

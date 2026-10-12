@@ -3,6 +3,7 @@ package com.company.report.telemetry.application.usecase;
 import com.company.report.telemetry.application.port.TelemetryQueryUseCase;
 import com.company.report.telemetry.application.port.TelemetryRepositoryPort;
 import com.company.report.telemetry.domain.TelemetryDailyRollup;
+import com.company.report.access.domain.ScopeFilter;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -15,6 +16,11 @@ public class TelemetryService implements TelemetryQueryUseCase {
 
     public TelemetryService(TelemetryRepositoryPort repositoryPort) {
         this.repositoryPort = Objects.requireNonNull(repositoryPort, "repositoryPort must not be null");
+    }
+
+    @Override
+    public List<TelemetryDailyRollup> listRollups(LocalDate date, ScopeFilter filter) {
+        return repositoryPort.findByDate(date, filter);
     }
 
     @Override

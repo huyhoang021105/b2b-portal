@@ -2,10 +2,13 @@ package com.company.report.telemetry.adapter.out;
 
 import com.company.report.shared.Ratio;
 import com.company.report.shared.ScopePath;
+import com.company.report.access.domain.ScopeFilter;
+import com.company.report.shared.adapter.out.ReportQueryTimeout;
 import com.company.report.telemetry.application.port.TelemetryRepositoryPort;
 import com.company.report.telemetry.domain.TelemetryDailyRollup;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -152,6 +155,41 @@ public class PostgresTelemetryRollupRepositoryAdapter implements TelemetryReposi
 
         Date sqlDate = Date.valueOf(snapshotDate);
         return jdbcTemplate.update(sql, sqlDate, sqlDate, sqlDate, effectiveRunId);
+    }
+
+    @Override
+    public List<TelemetryDailyRollup> findByDate(LocalDate date, ScopeFilter filter) {
+        String sql = filter.includeDescendants() ? """
+                SELECT id, snapshot_date, scope_path::text, vehicles_total, vehicles_reporting,
+                    vehicles_silent, reporting_rate, avg_soh_pct, vehicles_soh_below_80, vehicles_temp_alert, job_run_id
+                FROM rpt.telemetry_daily_rollup
+                WHERE snapshot_date = CAST(:day AS date) AND scope_path <@ CAST(:scope AS ltree)
+                ORDER BY scope_path
+                """ : """
+                WITH latest AS (
+                    SELECT DISTINCT ON (vehicle_id) vehicle_id, owning_tenant_path, soh_pct_last, cell_temp_max_c
+                    FROM rpt.telemetry_daily_snapshot
+                    WHERE snapshot_date = CAST(:day AS date) ORDER BY vehicle_id, revision DESC
+                ), fleet AS (
+                    SELECT count(*)::int AS total FROM rpt.vehicle_daily_snapshot
+                    WHERE snapshot_date = CAST(:day AS date) AND owning_tenant_path = CAST(:scope AS ltree)
+                ), metrics AS (
+                    SELECT count(*)::int AS reporting, round(avg(soh_pct_last)::numeric, 2) AS soh,
+                        count(*) FILTER (WHERE soh_pct_last < 80)::int AS soh_alerts,
+                        count(*) FILTER (WHERE cell_temp_max_c > 55)::int AS temp_alerts
+                    FROM latest WHERE owning_tenant_path = CAST(:scope AS ltree)
+                )
+                SELECT r.id, r.snapshot_date, r.scope_path, f.total AS vehicles_total,
+                    m.reporting AS vehicles_reporting, f.total - m.reporting AS vehicles_silent,
+                    CASE WHEN f.total = 0 THEN NULL ELSE round(m.reporting::numeric / f.total, 4) END AS reporting_rate,
+                    m.soh AS avg_soh_pct, m.soh_alerts AS vehicles_soh_below_80,
+                    m.temp_alerts AS vehicles_temp_alert, r.job_run_id
+                FROM rpt.telemetry_daily_rollup r CROSS JOIN fleet f CROSS JOIN metrics m
+                WHERE r.snapshot_date = CAST(:day AS date) AND r.scope_path = CAST(:scope AS ltree)
+                """;
+        var params = new MapSqlParameterSource()
+                .addValue("day", date).addValue("scope", filter.path().toString());
+        return ReportQueryTimeout.run(() -> ReportQueryTimeout.jdbc(jdbcTemplate, 5).query(sql, params, ROW_MAPPER));
     }
 
     @Override
