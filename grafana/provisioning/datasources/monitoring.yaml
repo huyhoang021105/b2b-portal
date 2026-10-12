@@ -1,0 +1,13 @@
+apiVersion: 1
+
+datasources:
+  - name: Prometheus-B2B-Report
+    uid: b2b-report-prometheus
+    type: prometheus
+    access: proxy
+    url: http://b2b-report-prometheus:9090
+  - name: Loki-B2B-Report
+    uid: b2b-report-loki
+    type: loki
+    access: proxy
+    url: http://b2b-report-loki:3100
