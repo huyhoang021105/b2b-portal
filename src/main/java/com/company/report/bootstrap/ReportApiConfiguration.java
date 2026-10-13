@@ -9,8 +9,11 @@ import com.company.report.identityreport.application.port.UserListQueryPort;
 import com.company.report.identityreport.application.usecase.UserListService;
 import com.company.report.identityreport.application.port.OrgOverviewQueryPort;
 import com.company.report.identityreport.application.usecase.OrgOverviewService;
+import com.company.report.shared.adapter.out.PostgresDatasetVersionReader;
 import com.company.report.shared.adapter.out.PostgresReportMetaReader;
+import com.company.report.shared.application.DatasetVersion;
 import com.company.report.shared.application.ReportMetaService;
+import com.company.report.shared.application.port.DatasetVersionReader;
 import com.company.report.shared.application.port.ReportMetaReader;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -34,6 +37,14 @@ public class ReportApiConfiguration {
                 .<ReportMetaReader>map(PostgresReportMetaReader::new)
                 .orElseGet(() -> (job, day) -> Optional.empty());
         return new ReportMetaService(reader, Clock.systemUTC());
+    }
+
+    // No DataSource: nothing was ever built, so the version never moves.
+    @Bean
+    public DatasetVersionReader datasetVersionReader(Optional<JdbcTemplate> jdbcTemplate) {
+        return jdbcTemplate
+                .<DatasetVersionReader>map(PostgresDatasetVersionReader::new)
+                .orElseGet(() -> (job, from, to) -> DatasetVersion.EMPTY);
     }
 
     @Bean

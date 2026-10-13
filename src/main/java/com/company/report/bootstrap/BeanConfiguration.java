@@ -22,8 +22,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Value;
 import com.company.report.ingest.application.port.IngestEventRepositoryPort;
 import com.company.report.ingest.application.usecase.IngestEventService;
+import com.company.report.shared.adapter.out.DatasetChangeNotifyingRecorder;
 import com.company.report.shared.adapter.out.InMemoryJobRunRecorder;
 import com.company.report.shared.adapter.out.PostgresJobRunRecorder;
+import com.company.report.shared.application.port.DatasetChangeListener;
 import com.company.report.shared.application.port.JobRunRecorder;
 import com.company.report.telemetry.adapter.out.InMemoryTelemetryRepositoryAdapter;
 import com.company.report.telemetry.adapter.out.InMemoryTelemetrySnapshotRepositoryAdapter;
@@ -66,11 +68,14 @@ public class BeanConfiguration {
     }
 
     // --- Shared Job Foundation ---
+    // Every DatasetChangeListener bean (e.g. the report cache) hears about each committed job SUCCESS.
     @Bean
-    public JobRunRecorder jobRunRecorder(Optional<JdbcTemplate> jdbcTemplate) {
-        return jdbcTemplate
+    public JobRunRecorder jobRunRecorder(Optional<JdbcTemplate> jdbcTemplate, List<DatasetChangeListener> listeners) {
+        JobRunRecorder recorder = jdbcTemplate
                 .<JobRunRecorder>map(PostgresJobRunRecorder::new)
                 .orElseGet(InMemoryJobRunRecorder::new);
+        return new DatasetChangeNotifyingRecorder(recorder,
+                (job, day) -> listeners.forEach(listener -> listener.datasetChanged(job, day)));
     }
 
     // --- Telemetry Context (J2) ---
