@@ -12,3 +12,6 @@ Nền query/fixture cho GET `/action-list` và CSV; chưa có HTTP endpoint, opa
 
 Fixture chỉ chạy trong PostgreSQL test riêng, gồm ba mode scope, root khác/tenant gần tên/tenant NULL, ca đóng/reopen, assignee/deadline NULL và timestamp trùng có microsecond.
 Chưa dùng job-run metadata thay cho version Action List; `data_as_of`, CSV cap/escaping và PATCH PermissionChecker sẽ tích hợp ở task tiếp theo khi port dùng chung sẵn sàng.
+
+CSV renderer: 16 cột domain theo header cố định, UTF-8 không BOM, CRLF, quote mọi ô, nhân đôi dấu quote, NULL thành ô rỗng; tối đa 10.000 dòng. Chỉ nhận dữ liệu đã được caller phân quyền, không tự query hoặc đăng ký HTTP export.
+Ô có nguy cơ formula (kể cả whitespace/full-width/control prefix) được thêm TAB trong quoted field theo [OWASP](https://community.owasp.org/attacks/CSV_Injection); TAB là một phần dữ liệu xuất, cần giữ khi đọc lại. Chưa kiểm chứng hành vi mọi spreadsheet hoặc sau khi người dùng lưu lại file; snapshot/version, cap query/thời gian và manifest thuộc adapter export sau này.
