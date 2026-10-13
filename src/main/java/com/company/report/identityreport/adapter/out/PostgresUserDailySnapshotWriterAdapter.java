@@ -1,6 +1,9 @@
 package com.company.report.identityreport.adapter.out;
 
 import com.company.report.identityreport.application.port.UserDailySnapshotWriterPort;
+import com.company.report.shared.adapter.out.PostgresDatasetRevisionWriter;
+import com.company.report.shared.application.JobNames;
+import com.company.report.shared.application.port.DatasetRevisionWriter;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -87,11 +90,13 @@ public class PostgresUserDailySnapshotWriterAdapter implements UserDailySnapshot
 
     private final NamedParameterJdbcTemplate jdbc;
     private final TransactionTemplate transaction;
+    private final DatasetRevisionWriter revisions;
 
     public PostgresUserDailySnapshotWriterAdapter(JdbcTemplate jdbcTemplate) {
         this.jdbc = new NamedParameterJdbcTemplate(jdbcTemplate);
         this.transaction = new TransactionTemplate(new DataSourceTransactionManager(
                 Objects.requireNonNull(jdbcTemplate.getDataSource(), "JdbcTemplate has no DataSource")));
+        this.revisions = new PostgresDatasetRevisionWriter(jdbcTemplate);
     }
 
     @Override
@@ -103,7 +108,9 @@ public class PostgresUserDailySnapshotWriterAdapter implements UserDailySnapshot
                 .addValue("jobRunId", Objects.requireNonNull(jobRunId, "jobRunId").toString());
         Integer rows = transaction.execute(status -> {
             jdbc.update(DELETE_SQL, params);
-            return jdbc.update(INSERT_SQL, params);
+            int written = jdbc.update(INSERT_SQL, params);
+            revisions.bump(JobNames.USER_DAILY_SNAPSHOT, day);   // commits with the rows, or not at all
+            return written;
         });
         return rows == null ? 0 : rows;
     }

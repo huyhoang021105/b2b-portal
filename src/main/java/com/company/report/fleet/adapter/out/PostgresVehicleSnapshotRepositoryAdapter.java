@@ -4,6 +4,9 @@ import com.company.report.fleet.application.port.VehicleSnapshotRepositoryPort;
 import com.company.report.fleet.domain.VehicleDailySnapshot;
 import com.company.report.fleet.domain.VehicleState;
 import com.company.report.fleet.domain.VehicleStatus;
+import com.company.report.shared.adapter.out.PostgresDatasetRevisionWriter;
+import com.company.report.shared.application.JobNames;
+import com.company.report.shared.application.port.DatasetRevisionWriter;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
@@ -72,11 +75,13 @@ public class PostgresVehicleSnapshotRepositoryAdapter implements VehicleSnapshot
 
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transaction;
+    private final DatasetRevisionWriter revisions;
 
     public PostgresVehicleSnapshotRepositoryAdapter(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
         this.transaction = new TransactionTemplate(new DataSourceTransactionManager(
                 Objects.requireNonNull(jdbc.getDataSource(), "JdbcTemplate has no DataSource")));
+        this.revisions = new PostgresDatasetRevisionWriter(jdbc);
     }
 
     @Override
@@ -97,6 +102,7 @@ public class PostgresVehicleSnapshotRepositoryAdapter implements VehicleSnapshot
         transaction.executeWithoutResult(status -> {
             jdbc.update(DELETE_SQL, day);
             jdbc.batchUpdate(INSERT_SQL, rows, BATCH_SIZE, (ps, row) -> bind(ps, row, jobRunId));
+            revisions.bump(JobNames.FLEET_VEHICLE_SNAPSHOT, day);   // commits with the rows, or not at all
         });
     }
 

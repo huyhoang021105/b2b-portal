@@ -1,5 +1,6 @@
 package com.company.report.integration;
 
+import com.company.report.shared.adapter.out.PostgresDatasetVersionReader;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.time.LocalDate;
@@ -10,8 +11,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * Shared checks of the J1 "three executions" replay tests (plan-w4 T1). Each test compares its own business
- * columns; these checks prove the job really ran three times for the day and that the day's rows carry the
- * run ID of the last run. Execution metadata (run IDs, timestamps) is allowed to change between runs.
+ * columns; these checks prove the job really ran three times for the day, that the day's rows carry the run ID
+ * of the last run, and that each run committed one dataset revision. Execution metadata (run IDs, timestamps)
+ * is allowed to change between runs.
  */
 final class ReplayChecks {
 
@@ -36,6 +38,8 @@ final class ReplayChecks {
         List<UUID> lineage = jdbc.queryForList(
                 "SELECT DISTINCT job_run_id FROM " + table + " WHERE snapshot_date = ?", UUID.class, day);
         assertEquals(List.of(latestRun), lineage, table + " rows of " + day + " carry the last run ID");
+        assertEquals(EXECUTIONS, new PostgresDatasetVersionReader(jdbc).current(jobName, day, day).revision(),
+                jobName + " committed revision of " + day);
     }
 
     static int ingestEventCount(JdbcTemplate jdbc) {
