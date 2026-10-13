@@ -26,4 +26,12 @@ class ActionListCsvRendererTest {
         assertTrue(csv.contains("\"chốt, \"\"x\"\"\r\nbước 2\"")); assertTrue(csv.contains("\"\t=1+1\""));
         var dir = Path.of("build/w5-artifacts/csv"); Files.createDirectories(dir); Files.write(dir.resolve("action-list.csv"),bytes);
     }
+
+    @Test void byteCapUsesEncodedUtf8LengthAndAllowsExactBoundary() {
+        var rows = List.of(row("Tiếng Việt 😀"));
+        var bytes = ActionListCsvRenderer.render(rows);
+        assertArrayEquals(bytes, ActionListCsvRenderer.render(rows, bytes.length));
+        assertThrows(IllegalArgumentException.class, () -> ActionListCsvRenderer.render(rows, bytes.length - 1));
+        assertThrows(IllegalArgumentException.class, () -> ActionListCsvRenderer.render(List.of(), 1));
+    }
 }
