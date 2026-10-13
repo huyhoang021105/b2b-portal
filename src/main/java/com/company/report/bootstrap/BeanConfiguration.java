@@ -9,6 +9,7 @@ import com.company.report.errorcase.application.port.RequestHourlyRollupReposito
 import com.company.report.errorcase.application.usecase.ErrorCaseService;
 import com.company.report.errorcase.application.usecase.RequestHourlyRollupService;
 import com.company.report.access.domain.ScopeFilter;
+import com.company.report.fleet.adapter.out.CachingFleetDailyRollupQueryAdapter;
 import com.company.report.fleet.adapter.out.PostgresFleetDailyRollupQueryAdapter;
 import com.company.report.fleet.domain.FleetDailyRollup;
 import com.company.report.shared.ScopePath;
@@ -26,6 +27,8 @@ import com.company.report.shared.adapter.out.DatasetChangeNotifyingRecorder;
 import com.company.report.shared.adapter.out.InMemoryJobRunRecorder;
 import com.company.report.shared.adapter.out.PostgresJobRunRecorder;
 import com.company.report.shared.application.port.DatasetChangeListener;
+import com.company.report.shared.application.port.DatasetVersionReader;
+import com.company.report.shared.application.port.ReportCache;
 import com.company.report.shared.application.port.JobRunRecorder;
 import com.company.report.telemetry.adapter.out.InMemoryTelemetryRepositoryAdapter;
 import com.company.report.telemetry.adapter.out.InMemoryTelemetrySnapshotRepositoryAdapter;
@@ -143,10 +146,13 @@ public class BeanConfiguration {
 
     // --- Fleet Context (J1) ---
     // No DataSource (context smoke test): an empty report instead of failing to start.
+    // fleet-overview and fleet-trend read through the report cache (none unless reports.cache.enabled).
     @Bean
-    public FleetDailyRollupQueryPort fleetDailyRollupQueryPort(Optional<JdbcTemplate> jdbcTemplate) {
+    public FleetDailyRollupQueryPort fleetDailyRollupQueryPort(Optional<JdbcTemplate> jdbcTemplate, ReportCache cache,
+                                                               DatasetVersionReader versions, ObjectMapper json) {
         return jdbcTemplate
-                .<FleetDailyRollupQueryPort>map(PostgresFleetDailyRollupQueryAdapter::new)
+                .<FleetDailyRollupQueryPort>map(jdbc -> new CachingFleetDailyRollupQueryAdapter(
+                        new PostgresFleetDailyRollupQueryAdapter(jdbc), cache, versions, json))
                 .orElseGet(() -> new FleetDailyRollupQueryPort() {
                     @Override
                     public List<FleetDailyRollup> findByDate(LocalDate snapshotDate, ScopeFilter filter) {

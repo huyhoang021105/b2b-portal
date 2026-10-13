@@ -17,6 +17,13 @@ services:
       timeout: 5s
       retries: 5
 
+  # Report cache. Optional: the app starts and answers 200 from PostgreSQL without it (no depends_on).
+  redis:
+    image: redis:7-alpine
+    container_name: b2b-redis
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
+
   app:
     image: b2b-intern-app
     build:
@@ -40,6 +47,8 @@ services:
       REPORT_API_TOKENS: ${REPORT_API_TOKENS:-}
       # Alert loop (D1-D3, F1-F3); off by default, the demo data is historical so F3 would fire.
       ALERTS_EVALUATION_ENABLED: ${ALERTS_EVALUATION_ENABLED:-false}
+      REDIS_HOST: redis
+      REPORT_CACHE_ENABLED: ${REPORT_CACHE_ENABLED:-true}
     ports:
       - "${SERVER_PORT:-8080}:8080"
     depends_on:
@@ -80,6 +89,9 @@ services:
       JOBS_RUN_FROM: ${JOBS_RUN_FROM:-2026-08-24}
       JOBS_RUN_TO: ${JOBS_RUN_TO:-2026-09-22}
       JOBS_RUN_EXIT: "true"
+      # Each committed day evicts the app's cached reports of that job.
+      REDIS_HOST: redis
+      REPORT_CACHE_ENABLED: ${REPORT_CACHE_ENABLED:-true}
     depends_on:
       client:
         condition: service_completed_successfully
