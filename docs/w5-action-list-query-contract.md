@@ -1,6 +1,6 @@
 # Action List — query contract
 
-Query/fixture cho GET `/action-list` và HTTP `GET /action-list/export.csv`. GET list, opaque cursor codec và PATCH vẫn chưa đăng ký.
+HTTP GET `/action-list` và `GET /action-list/export.csv` dùng chung query/fixture và bộ filter. PATCH chưa đăng ký, chờ port quyền ghi dùng chung.
 Đọc trạng thái hiện tại từ `ops.error_case`, tái sử dụng domain/row mapper lifecycle; không có migration mới.
 
 - Caller phải xác thực và resolve grants qua `ReportAccessService`. Scope bắt buộc: SELF_ONLY dùng `=`, subtree/GLOBAL dùng `<@` node đã chọn. Tenant NULL không hiện trong report scoped.
@@ -8,10 +8,25 @@ Query/fixture cho GET `/action-list` và HTTP `GET /action-list/export.csv`. GET
 - Sort whitelist: LAST_SEEN_DESC (mặc định, timestamp DESC/id ASC), DUE_AT (ASC NULLS LAST/id ASC), CASE_ID (ASC). ID là VARCHAR, không chuyển sang long. Timestamp giữ precision PostgreSQL, không cắt xuống giây.
 - SQL áp scope và mọi filter trước keyset/LIMIT. Page size 1–200; lấy thêm một dòng để biết có trang kế tiếp, không dùng OFFSET. `next` là vị trí nội bộ có kiểu, null ở trang cuối; DUE_AT xử lý cả chuyển sang NULL và phân trang giữa các NULL.
 - Không có input tên cột SQL; sort enum và predicate là hằng số, các giá trị được bind. Query timeout được đổi thành QueryTimeoutException để HTTP handler sau này trả 503.
-- Keyset được kiểm chứng không trùng/bỏ dòng trên dataset cố định. Case có thể đổi status/assignee/last_seen_at giữa các request; chưa cam kết snapshot xuyên trang. Opaque cursor ở HTTP task phải bind sort/filter/scope/policy và dataset version để phát hiện context đổi.
+- Keyset được kiểm chứng không trùng/bỏ dòng trên dataset cố định. Mỗi HTTP page đọc grants và case trong cùng snapshot; case có thể đổi status/assignee/last_seen_at giữa các request, chưa cam kết snapshot xuyên trang. Cursor bind sort/filter/scope/policy; dataset version chưa có và phải bổ sung khi ledger dùng chung sẵn sàng.
 
 Fixture chỉ chạy trong PostgreSQL test riêng, gồm ba mode scope, root khác/tenant gần tên/tenant NULL, ca đóng/reopen, assignee/deadline NULL và timestamp trùng có microsecond.
 Không dùng job-run metadata thay cho version Action List; `data_as_of` theo committed dataset version và PATCH PermissionChecker cần port dùng chung của J1.
+
+## HTTP list
+
+- `GET /action-list` với bearer từ `REPORT_API_TOKENS`; bắt buộc `scope_path`, GLOBAL cũng phải chọn một node. Caller/mode chỉ lấy phía server. Token thiếu/sai → 401, thiếu grant/vượt scope → 403.
+- Optional `status` comma-separated hoặc lặp tham số, `severity`, `assignee`, `component`, `sort`; dùng cùng parser/canonical `ActionListFilters` với CSV. Enum case-sensitive; status có thể đổi thứ tự hoặc lặp mà không đổi cursor context. Sort mặc định LAST_SEEN_DESC.
+- `page_size` 1–200, mặc định 50; `cursor` opaque Base64URL JSON tối đa 2048 ký tự, schema version 1. Cursor giữ VARCHAR ID và timestamp UTC đến microsecond; DUE_AT chấp nhận value null. Payload malformed, field lạ/duplicate, version lạ, sort/value/ID sai hoặc context đổi → 422. Đổi page size được phép.
+- Fingerprint SHA-256 trên JSON context có kiểu/canonical: requested scope, include-descendants, status set, severity, assignee, component và sort. Không join filter bằng delimiter có thể nhập từ client; null khác chuỗi `"null"`. Fingerprint không phải chữ ký: client có thể đổi vị trí trong query được phép; server luôn resolve quyền và bound SQL lại.
+- Response `{data:[...],meta:{...}}`; rows dùng `ErrorCaseResponse` giống API đọc cũ, giữ NULL và precision. `meta.next_cursor=null` ở trang cuối, kết quả rỗng trả `data:[]`. HTTP 200 `Cache-Control: no-store`.
+- Meta gồm `data_as_of`, `generated_at`, `revision`, `next_cursor`, `read_transaction_started_at`, `dataset_version`. `data_as_of/revision/dataset_version` để null vì chưa có ledger cho trạng thái hiện tại/occurrence/PATCH/reopen. Read timestamp là PostgreSQL transaction timestamp thật, không phải committed watermark; generated_at chỉ là thời điểm tạo response.
+- Mỗi request dùng transaction mới read-only/REPEATABLE READ, cùng datasource cho đọc grants và case. Thay case/grant sau khi pin snapshot không trộn page đang đọc; request sau resolve quyền lại. Cursor **chưa phát hiện mọi cập nhật case giữa các request** khi chưa có ledger; đây là danh sách live, không dùng để cam kết snapshot export. Khi cần đọc toàn bộ nhất quán, dùng CSV.
+- Thiếu/sai scope/filter/sort/page size/cursor → 422; statement timeout 5 giây, transaction timeout 15 giây hoặc DB unavailable → 503 đã sanitize. Không có PostgreSQL không giả dữ liệu rỗng. Không cache list trong task này.
+
+Ví dụ: `GET /action-list?scope_path=vn.xanh_ha_noi&status=NEW,REOPENED&sort=DUE_AT&page_size=50`, kèm bearer header. Dùng `meta.next_cursor` cho page tiếp theo với cùng filter/quyền; đổi status/assignee/severity/component/sort/scope/mode yêu cầu bắt đầu lại.
+
+`ActionListHttpIntegrationTest` chạy Spring Boot HTTP thật + PostgreSQL 15 riêng: auth/GLOBAL/revocation, parity filter CSV, các sort/timestamp tie/NULL, closed/empty, cursor context, page 200/201, ID Unicode/delimiter, validation, timeout/outage và race case/grant. `ActionListCursorCodecTest` kiểm tra canonical/không nhập nhằng context, round-trip precision và cursor malformed. Chưa benchmark hoặc kiểm chứng UAT.
 
 CSV renderer: 16 cột domain theo header cố định, UTF-8 không BOM, CRLF, quote mọi ô, nhân đôi dấu quote, NULL thành ô rỗng; tối đa 10.000 dòng. Chỉ nhận dữ liệu đã được caller phân quyền, không tự query.
 Ô có nguy cơ formula (kể cả whitespace/full-width/control prefix) được thêm TAB trong quoted field theo [OWASP](https://community.owasp.org/attacks/CSV_Injection); TAB là một phần dữ liệu xuất, cần giữ khi đọc lại. Chưa kiểm chứng hành vi mọi spreadsheet hoặc sau khi người dùng lưu lại file.
