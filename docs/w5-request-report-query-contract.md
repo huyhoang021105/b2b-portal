@@ -1,6 +1,6 @@
 # Request Report — query contract
 
-Đây là nền query/fixture cho `/reports/requests/hourly` và `/requests/top-errors`; chưa đăng ký HTTP endpoint hoặc response metadata. Adapter đọc `ops.request_log`, không dùng rollup toàn hệ thống thiếu tenant và không thay grain/migration hiện có.
+Hai endpoint HTTP `/reports/requests/hourly` và `/requests/top-errors` dùng nền query/fixture bên dưới. Adapter đọc `ops.request_log`, không dùng rollup toàn hệ thống thiếu tenant và không thay grain/migration hiện có.
 
 - Caller phải được xác thực và resolve grants qua `ReportAccessService` trước khi tạo query. Scope dùng `=` cho SELF_ONLY, `<@` cho subtree/GLOBAL; filter quyền nằm trước aggregate và LIMIT.
 - Cửa sổ Instant `[from, to)`, dài tối đa 31 ngày. Bucket theo giờ Asia/Ho_Chi_Minh, trả Instant. Component/route là filter chính xác, giá trị bound; null nghĩa là không lọc, chuỗi trống không hợp lệ.
@@ -12,4 +12,26 @@
 
 Fixture `src/test/resources/requestreport/scoped-requests.sql` chỉ chạy trong PostgreSQL test riêng: 02:00 +07, ba mode scope, tenant gần tên và root khác, TIMEOUT, category/code null, ranh giới thời gian và percentile có phần lẻ. Kiểm thử dùng timezone server Pacific/Chatham để phát hiện phụ thuộc timezone phiên DB.
 
-Ingest hiện ghi `ops.ingest_event`, chưa có writer production cho `ops.request_log`. Fixture không phải log collector. HTTP adapter, auth/status test và metadata `data_as_of` theo dataset version sẽ được tích hợp ở task tiếp theo; không dùng occurred_at hoặc job không liên quan để giả watermark commit. Cache/MV/benchmark dùng nền query này khi hạ tầng chung sẵn sàng.
+## HTTP contract
+
+- Bearer token từ `REPORT_API_TOKENS`; caller do server resolve, không nhận caller/grants từ client. Không có token hoặc token sai → 401; không có grant hoặc scope vượt quyền → 403. Grants được đọc lại cho mỗi request.
+- Bắt buộc `scope_path`, `from`, `to`. Thời gian ISO-8601 có timezone, ví dụ `2026-09-22T02:00:00+07:00` hoặc `2026-09-21T19:00:00Z`; `[from,to)` tối đa 31 ngày. GLOBAL cũng phải chọn một node. Optional `component`, `route` dùng exact match. Top Errors có `limit` mặc định 20, hợp lệ 1–100.
+- Thiếu/sai tham số, khoảng không hợp lệ hoặc hourly vượt 1000 dòng → 422. Query timeout 5 giây hoặc mất kết nối DB trong đọc grants/query → 503 với error envelope đã sanitize. Không có PostgreSQL không trả giả dữ liệu rỗng.
+- HTTP 200 trả `{ "data": [...], "meta": { "data_as_of": null, "generated_at": "...", "revision": null, "next_cursor": null } }`, `Cache-Control: no-store`. Không có dữ liệu trả `data: []`. Hourly đã giới hạn kích thước và Top Errors là top-N, không phân trang bằng cursor.
+- Field dữ liệu là snake_case, gồm `bucket_hour`, `route_template`, `total_requests`, `error_count`, `error_rate_pct`, `client_error_4xx`, `server_error_5xx`, `timeout_count`; hourly thêm `p50_duration_ms`/`p95_duration_ms`/`p99_duration_ms`, Top Errors thêm `error_category`/`error_code`. Category/code null theo query contract bên trên.
+- Chưa có version ledger cho raw Request: `data_as_of` và `revision` là null (chưa xác định), không phải 0 hay ngày chưa build. `generated_at` chỉ là thời điểm tạo response, không phải watermark commit. Port version của J1 sẽ được tích hợp sau, kể cả nâng revision sang BIGINT trong hợp đồng chung.
+
+Ví dụ gọi hourly (dùng token qua biến môi trường local):
+
+```bash
+curl --get "$REPORT_API_URL/reports/requests/hourly" \
+  -H "Authorization: Bearer $REPORT_READ_TOKEN" \
+  --data-urlencode 'scope_path=vn.xanh_ha_noi' \
+  --data-urlencode 'from=2026-09-22T02:00:00+07:00' \
+  --data-urlencode 'to=2026-09-22T04:00:00+07:00' \
+  --data-urlencode 'component=fleet' --data-urlencode 'route=/vehicles'
+```
+
+`RequestReportHttpIntegrationTest` chạy app HTTP thật với PostgreSQL 15 riêng: auth/scope/revocation, validation, half-open range, percentile fractions, denominator, row cap và timeout. Chưa kiểm chứng trên UAT hoặc benchmark khi ingest.
+
+Ingest hiện ghi `ops.ingest_event`, chưa có writer production cho `ops.request_log`. Fixture không phải log collector. Cache/MV/benchmark dùng nền query này khi hạ tầng chung sẵn sàng.
