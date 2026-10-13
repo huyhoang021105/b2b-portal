@@ -1,8 +1,11 @@
 package com.company.report.bootstrap;
 
 import com.company.report.access.adapter.in.ReportCallerFilter;
+import com.company.report.access.adapter.out.PostgresPermissionGrantReader;
 import com.company.report.access.adapter.out.PostgresScopeGrantReader;
+import com.company.report.access.application.port.PermissionGrantReader;
 import com.company.report.access.application.port.ScopeGrantReader;
+import com.company.report.access.application.usecase.PermissionChecker;
 import com.company.report.access.application.usecase.ReportAccessService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Value;
@@ -25,6 +28,19 @@ public class AccessConfiguration {
         return jdbcTemplate
                 .<ScopeGrantReader>map(PostgresScopeGrantReader::new)
                 .orElseGet(() -> (user, at) -> List.of());
+    }
+
+    // No DataSource: nobody holds a write permission (fail closed).
+    @Bean
+    public PermissionGrantReader permissionGrantReader(Optional<JdbcTemplate> jdbcTemplate) {
+        return jdbcTemplate
+                .<PermissionGrantReader>map(PostgresPermissionGrantReader::new)
+                .orElseGet(() -> (user, code, country) -> List.of());
+    }
+
+    @Bean
+    public PermissionChecker permissionChecker(PermissionGrantReader grants) {
+        return new PermissionChecker(grants);
     }
 
     @Bean
