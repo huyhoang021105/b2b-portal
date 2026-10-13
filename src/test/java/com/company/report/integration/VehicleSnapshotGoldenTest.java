@@ -121,14 +121,20 @@ class VehicleSnapshotGoldenTest {
     }
 
     @Test
-    @DisplayName("re-running a day inside the window gives the same rows")
-    void rerunIsIdempotent() {
+    @DisplayName("3 executions of a day inside the window: same business rows, source untouched, last run's lineage")
+    void threeExecutionsKeepBusinessRowsUnchanged() {
         LocalDate day = LocalDate.of(2026, 9, 10);
-        List<VehicleDailySnapshot> before = snapshots.findByDate(day);
+        List<VehicleDailySnapshot> before = snapshots.findByDate(day);   // execution 1 ran in @BeforeAll
+        int events = ReplayChecks.ingestEventCount(jdbc);
 
-        job.build(day);
+        for (int replay = 0; replay < ReplayChecks.REPLAYS; replay++) {
+            job.build(day);
+            assertEquals(before, snapshots.findByDate(day), "replay " + (replay + 1));
+        }
 
-        assertEquals(before, snapshots.findByDate(day));
+        assertEquals(events, ReplayChecks.ingestEventCount(jdbc), "raw events unchanged");
+        ReplayChecks.assertRanThreeTimesWithLatestLineage(jdbc, BuildVehicleDailySnapshotService.JOB_NAME,
+                "rpt.vehicle_daily_snapshot", day);
     }
 
     @Test

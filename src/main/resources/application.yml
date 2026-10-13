@@ -18,8 +18,19 @@ spring:
   flyway:
     enabled: ${SPRING_FLYWAY_ENABLED:true}
     baseline-on-migrate: true
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      # Short: a slow or dead Redis must cost little before the report is read from PostgreSQL.
+      timeout: ${REDIS_TIMEOUT:200ms}
+      connect-timeout: ${REDIS_TIMEOUT:200ms}
 
 management:
+  health:
+    # Redis is an optional cache: its outage must not turn health or readiness DOWN.
+    redis:
+      enabled: false
   endpoints:
     web:
       exposure:
@@ -53,6 +64,10 @@ reports:
     max-bytes: ${ACTION_LIST_EXPORT_MAX_BYTES:8388608}
     timeout: ${ACTION_LIST_EXPORT_TIMEOUT:PT30S}
     query-timeout: ${ACTION_LIST_EXPORT_QUERY_TIMEOUT:PT5S}
+  cache:
+    enabled: ${REPORT_CACHE_ENABLED:false}
+    ttl: ${REPORT_CACHE_TTL:PT10M}
+    pause-after-failure: ${REPORT_CACHE_PAUSE:PT5S}
 
 error-cases:
   outbox-retry-limit: ${OUTBOX_RETRY_LIMIT:3}

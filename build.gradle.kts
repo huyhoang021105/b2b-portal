@@ -30,6 +30,8 @@ dependencies {
     implementation("io.micrometer:micrometer-registry-prometheus")
     implementation("org.springframework.boot:spring-boot-starter-validation")
     implementation("org.springframework.boot:spring-boot-starter-data-jdbc")
+    // Report cache (Lettuce); every call has a short timeout and falls back to PostgreSQL.
+    implementation("org.springframework.boot:spring-boot-starter-data-redis")
 
     // Database & Flyway
     runtimeOnly("org.postgresql:postgresql")
