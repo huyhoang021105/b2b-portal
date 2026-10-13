@@ -9,6 +9,9 @@ plugins {
 
 extra["testcontainers.version"] = "1.20.2"
 extra["tomcat.version"] = "10.1.60"
+// CVE-2026-75595 (VinSOC Trivy blacklist): lettuce-core (spring-boot-starter-data-redis)
+// pulls Netty; Boot 3.3.4 manages 4.1.113.Final. Drop once Boot manages >= 4.1.137.
+extra["netty.version"] = "4.1.137.Final"
 
 group = "com.company"
 version = "0.0.1-SNAPSHOT"
