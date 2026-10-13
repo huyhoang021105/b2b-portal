@@ -138,15 +138,21 @@ class OrgDailySnapshotGoldenTest {
     }
 
     @Test
-    @DisplayName("re-running the org snapshot of a day gives the same rows")
-    void rerunIsIdempotent() {
+    @DisplayName("3 executions of the org snapshot of a day: same business rows, source untouched, last run's lineage")
+    void threeExecutionsKeepBusinessRowsUnchanged() {
         LocalDate day = LocalDate.of(2026, 9, 10);
         String sql = "SELECT " + ORG_COLUMNS + " FROM rpt.org_daily_snapshot WHERE snapshot_date = ? ORDER BY organization_id";
-        List<Map<String, Object>> before = jdbc.queryForList(sql, day);
+        List<Map<String, Object>> before = jdbc.queryForList(sql, day);   // execution 1 ran in @BeforeAll
+        int events = ReplayChecks.ingestEventCount(jdbc);
 
-        orgJob.build(day);
+        for (int replay = 0; replay < ReplayChecks.REPLAYS; replay++) {
+            orgJob.build(day);
+            assertEquals(before, jdbc.queryForList(sql, day), "replay " + (replay + 1));
+        }
 
-        assertEquals(before, jdbc.queryForList(sql, day));
+        assertEquals(events, ReplayChecks.ingestEventCount(jdbc), "raw events unchanged");
+        ReplayChecks.assertRanThreeTimesWithLatestLineage(jdbc, BuildOrgDailySnapshotService.JOB_NAME,
+                "rpt.org_daily_snapshot", day);
     }
 
     @Test

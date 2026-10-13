@@ -1,7 +1,7 @@
 {
   "annotations": {"list": []},
   "description": "J1 Fleet/Org at one snapshot_date and scope_path. Variables are inserted with ${var:sqlstring} (quoted and escaped). Reconciliation SQL: docs/demo-w4-sql.md",
-  "editable": true,
+  "editable": false,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
   "id": null,
