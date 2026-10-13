@@ -243,3 +243,27 @@ Không phải cột bảng; mô tả ở đây để đội dùng API đọc cù
 - **Tenant đổi path** sau khi đã có bản tin mang path cũ: build lại ngày cũ FAILED, vì `dim_tenant` là SCD 1. Sửa triệt để cần dim có lịch sử (SCD 2) hoặc bản tin mang `tenant_id`. Để tuần 4.
 - **Partition sau 12/2027** chưa có (rơi vào `_default`). Tạo trước partition hằng tháng là việc tuần 4.
 - **Việc của J2** (đã báo trong MR): V18 thêm BRIN lên `ops.ingest_event` của J2; ingest chưa kiểm tra payload theo decision 007 §6 (J2 đã nhận làm).
+
+## 10. Export Parquet cho đội Data (tuần 5)
+
+Lệnh backend một lần, không có endpoint HTTP. Mỗi lần chạy xuất một ngày, một scope (node và mọi node con, `<@`):
+
+```bash
+java -jar app.jar --spring.main.web-application-type=none --jobs.run.exit=true \
+  --export.parquet.day=2026-09-22 --export.parquet.scope=vn --export.parquet.dir=build/export
+```
+
+- **File:** `<dataset>_<ngày>_<scope>.parquet` (nén ZSTD) và `<dataset>_<ngày>_<scope>.manifest.json` cạnh nó. File lớn để ngoài Git.
+- **Snapshot đọc:** dữ liệu và `data_as_of` đọc trong **một transaction REPEATABLE READ read-only**, nên khớp nhau kể cả khi job đang chạy lại.
+- **Ngày chưa build** (job tương ứng chưa có SUCCESS) thì lệnh dừng với lỗi, không ghi file rỗng.
+- **Kiểu dữ liệu:** cố định trong `DuckDbParquetExporter`, không suy từ metadata. Path `ltree` → `VARCHAR`. `UUID` → `VARCHAR`. `NULL` giữ nguyên nghĩa "chưa biết" như ở bảng (§0).
+- **Đối soát:** `ParquetExportIntegrationTest` đọc lại file bằng `read_parquet` của DuckDB, so số dòng, kiểu và từng giá trị với SQL trên PostgreSQL.
+
+| Dataset | Grain | Job (lineage, `data_as_of`) | Cột |
+|---|---|---|---|
+| `fleet_daily_rollup` | `(snapshot_date, scope_path)` | `fleet_daily_rollup` | `snapshot_date DATE`, `scope_path VARCHAR`, 14 cột đếm `INTEGER` như §4, `job_run_id VARCHAR` |
+| `vehicle_daily_snapshot` | `(snapshot_date, vehicle_id)` | `fleet_vehicle_snapshot` | `snapshot_date DATE`, `vehicle_id BIGINT`, `country_code`, `organization_id BIGINT`, `owning_tenant_path`, `branch_path`, `vin`, `license_plate`, `model_code`, `org_display_name`, `status`, `status_reason`, `lock_state`, `has_active_driver BOOLEAN`, `driver_id BIGINT`, `unassigned_days INTEGER`, `is_new BOOLEAN`, `status_changed BOOLEAN`, `sync_status`, `job_run_id`. Cột không ghi kiểu là `VARCHAR` |
+
+**Cố ý không xuất:** `driver_display` (tên người, PII), `created_at`/`updated_at` (thời điểm ghi, không phải dữ liệu), `owning_tenant_id` (đã có `owning_tenant_path`).
+
+**Manifest:** `dataset`, `snapshot_date`, `scope`, `rows`, `data_as_of` (ISO-8601 UTC), `job_run_ids`, `columns` (tên + kiểu), `file`, `sha256` của file Parquet.
