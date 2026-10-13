@@ -62,7 +62,18 @@ Biên này hẹp. Nếu golden đổi thì cần đo lại.
    `incidents.yaml` chính thức thì chạy lại trên file đó và báo số đó.
 5. Rule freshness F1–F3 không nằm trong file này vì không phải chuỗi giá trị theo ngày. Chúng được kiểm tra bằng
    test của `FreshnessService` (bắn / không bắn theo `job_run_log` dựng sẵn).
-6. **Ngày đã được phán xét không được đánh giá lại khi build lại.** Mỗi (rule, scope) nhớ thời điểm quan sát cuối đã
-   phán xét; một ngày được replay/backfill sau đó (revision 2) có cùng thời điểm nên bị bỏ qua. Ngày **chưa** được
-   phán xét (ví dụ D3 khi telemetry chưa build, hoặc mẫu quá nhỏ) vẫn được đánh giá ở lần chạy sau, nếu chưa có
-   ngày mới hơn của cùng scope được phán xét. Làm đúng hơn cần nhớ `revision` đã phán xét của từng ngày; chưa làm.
+6. **Correction ngày đã phán xét (V25).** Mỗi quan sát được lưu trong `ops.alert_observation`. Quan sát của một ngày
+   đã phán xét mà khác signal (build lại, backfill, dữ liệu đến muộn) làm store replay toàn bộ lịch sử của
+   (rule, scope) bằng chính `RuleEvaluator.step`, rồi alert đang mở đi theo kết quả: mở mới (`FIRE`), giữ (`STILL_OPEN`)
+   hoặc đóng với ghi chú `resolved by correction` (`RESOLVE`). Dòng alert đã đóng không bị xoá hay sửa: lịch sử và số
+   đo MTTD ở trên giữ nguyên. Cùng ngày, cùng signal → `ALREADY_SEEN`. Test: `AlertCorrectionIntegrationTest`,
+   `RuleReplayTest`. Còn giới hạn:
+   - (rule, scope) đã có state trước V25 không có lịch sử lưu, được đánh dấu `replayable = false`: correction trên
+     chúng bị bỏ qua như trước, để không đóng nhầm alert đang mở.
+   - Replay chỉ sửa episode hiện tại. Correction làm một episode vừa đóng phải mở lại thì mở lại chính dòng đó (không
+     tạo dòng trùng). Episode trong quá khứ mà dữ liệu sửa cho thấy lẽ ra phải có thì không được thêm; episode cũ mà
+     dữ liệu sửa cho thấy không có thật thì dòng `RESOLVED` vẫn giữ và vẫn tính trong lịch sử.
+   - `FIRE`/`RESOLVE` do correction có thể nói về một ngày đã qua; nơi gửi thông báo cần ghi rõ là correction.
+   - Cùng thời điểm, cùng signal nhưng detail khác → `ALREADY_SEEN`, detail cũ được giữ.
+   - Số P/R/MTTD ở trên đo trên fixture không có correction, nên không đổi; chưa có fixture correction được gắn nhãn.
+   - Quan sát của rule freshness (mỗi lần kiểm tra) cũng được lưu; chưa có retention.
