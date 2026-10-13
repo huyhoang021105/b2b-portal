@@ -48,6 +48,11 @@ operations:
 # J1 report API callers: "token:user_account_id,..." (scopes come from authz.user_role_assignment). Empty = 401.
 reports:
   api-tokens: ${REPORT_API_TOKENS:}
+  action-list-export:
+    max-rows: ${ACTION_LIST_EXPORT_MAX_ROWS:10000}
+    max-bytes: ${ACTION_LIST_EXPORT_MAX_BYTES:8388608}
+    timeout: ${ACTION_LIST_EXPORT_TIMEOUT:PT30S}
+    query-timeout: ${ACTION_LIST_EXPORT_QUERY_TIMEOUT:PT5S}
 
 error-cases:
   outbox-retry-limit: ${OUTBOX_RETRY_LIMIT:3}
