@@ -34,12 +34,13 @@
         "defaults": {
           "color": { "mode": "thresholds" },
           "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 1 }, { "color": "red", "value": 5 }] },
-          "unit": "percent"
+          "unit": "percent", "noValue": "No data"
         },
         "overrides": []
       },
       "gridPos": { "h": 5, "w": 8, "x": 8, "y": 0 },
       "id": 2,
+      "description": "Không có request: No data. Có request không lỗi: 0%. Demo có component demo-request-log.",
       "title": "Overall Error Rate ($day, +07)",
       "type": "stat",
       "targets": [
@@ -82,12 +83,14 @@
       },
       "gridPos": { "h": 8, "w": 12, "x": 0, "y": 5 },
       "id": 4,
+      "description": "Theo giờ +07 của $day; không phụ thuộc time picker. SQL tính từ ops.request_log.",
       "title": "Hourly Request Latency Percentiles (p50, p95, p99)",
-      "type": "timeseries",
+      "type": "barchart",
+      "options": {"orientation": "vertical", "xField": "hour", "stacking": "none", "showValue": "never", "xTickLabelRotation": -45},
       "targets": [
         {
-          "format": "time_series",
-          "rawSql": "SELECT date_trunc('hour',occurred_at) AS time, percentile_cont(0.50) WITHIN GROUP (ORDER BY duration_ms) AS p50, percentile_cont(0.95) WITHIN GROUP (ORDER BY duration_ms) AS p95, percentile_cont(0.99) WITHIN GROUP (ORDER BY duration_ms) AS p99 FROM ops.request_log WHERE occurred_at >= (${day:sqlstring}::date::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh') AND occurred_at < ((${day:sqlstring}::date + 1)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh') AND tenant_path <@ ${scope:sqlstring}::ltree GROUP BY 1 ORDER BY 1;",
+          "format": "table",
+          "rawSql": "SELECT to_char(occurred_at AT TIME ZONE 'Asia/Ho_Chi_Minh','HH24:00') AS hour, percentile_cont(0.50) WITHIN GROUP (ORDER BY duration_ms) AS p50, percentile_cont(0.95) WITHIN GROUP (ORDER BY duration_ms) AS p95, percentile_cont(0.99) WITHIN GROUP (ORDER BY duration_ms) AS p99 FROM ops.request_log WHERE occurred_at >= (${day:sqlstring}::date::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh') AND occurred_at < ((${day:sqlstring}::date + 1)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh') AND tenant_path <@ ${scope:sqlstring}::ltree GROUP BY 1 ORDER BY 1;",
           "refId": "A"
         }
       ]
@@ -103,12 +106,14 @@
       },
       "gridPos": { "h": 8, "w": 12, "x": 12, "y": 5 },
       "id": 5,
+      "description": "Theo giờ +07 của $day; không phụ thuộc time picker. SQL tính từ ops.request_log.",
       "title": "Hourly Error Volume & 02:00 Spike Breakdown",
-      "type": "timeseries",
+      "type": "barchart",
+      "options": {"orientation": "vertical", "xField": "hour", "stacking": "none", "showValue": "never", "xTickLabelRotation": -45},
       "targets": [
         {
-          "format": "time_series",
-          "rawSql": "SELECT date_trunc('hour',occurred_at) AS time, count(*) FILTER (WHERE outcome != 'SUCCESS') AS error_count, count(*) FILTER (WHERE outcome = 'CLIENT_ERROR') AS client_error_4xx, count(*) FILTER (WHERE outcome = 'SERVER_ERROR') AS server_error_5xx, count(*) FILTER (WHERE outcome = 'TIMEOUT') AS timeout_count FROM ops.request_log WHERE occurred_at >= (${day:sqlstring}::date::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh') AND occurred_at < ((${day:sqlstring}::date + 1)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh') AND tenant_path <@ ${scope:sqlstring}::ltree GROUP BY 1 ORDER BY 1;",
+          "format": "table",
+          "rawSql": "SELECT to_char(occurred_at AT TIME ZONE 'Asia/Ho_Chi_Minh','HH24:00') AS hour, count(*) FILTER (WHERE outcome != 'SUCCESS') AS error_count, count(*) FILTER (WHERE outcome = 'CLIENT_ERROR') AS client_error_4xx, count(*) FILTER (WHERE outcome = 'SERVER_ERROR') AS server_error_5xx, count(*) FILTER (WHERE outcome = 'TIMEOUT') AS timeout_count FROM ops.request_log WHERE occurred_at >= (${day:sqlstring}::date::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh') AND occurred_at < ((${day:sqlstring}::date + 1)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh') AND tenant_path <@ ${scope:sqlstring}::ltree GROUP BY 1 ORDER BY 1;",
           "refId": "A"
         }
       ]
@@ -150,7 +155,7 @@
   "tags": ["b2b", "error", "ops", "j2"],
   "time": { "from": "now-24h", "to": "now" },
   "templating": { "list": [
-    { "name": "day", "label": "Ngày báo cáo (+07)", "type": "query", "datasource": { "type": "postgres", "uid": "PostgreSQL-B2B" }, "query": "SELECT DISTINCT snapshot_date::text AS __text, snapshot_date::text AS __value FROM rpt.telemetry_daily_rollup ORDER BY __value DESC", "refresh": 1, "multi": false, "includeAll": false, "current": { "text": "2026-09-22", "value": "2026-09-22" } },
+    { "name": "day", "label": "Ngày báo cáo (+07)", "type": "query", "datasource": { "type": "postgres", "uid": "PostgreSQL-B2B" }, "query": "SELECT day::text AS __text, day::text AS __value FROM (SELECT snapshot_date AS day FROM rpt.telemetry_daily_rollup UNION SELECT (occurred_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS day FROM ops.request_log) dates ORDER BY day DESC", "refresh": 1, "multi": false, "includeAll": false, "current": { "text": "2026-09-22", "value": "2026-09-22" } },
     { "name": "scope", "label": "Tenant scope", "type": "query", "datasource": { "type": "postgres", "uid": "PostgreSQL-B2B" }, "query": "SELECT tenant_path::text AS __text, tenant_path::text AS __value FROM rpt.dim_tenant ORDER BY tenant_path", "refresh": 1, "multi": false, "includeAll": false, "current": { "text": "vn", "value": "vn" } }
   ] },
   "timepicker": {},

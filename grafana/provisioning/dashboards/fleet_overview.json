@@ -229,19 +229,20 @@
                                },
                 "gridPos": {"h": 8, "w": 24, "x": 0, "y": 11},
                 "id": 7,
+                "description": "30 ngày tới $day; trục ngày dạng category, độc lập time picker của dashboard.",
                 "title": "Xu hướng 30 ngày tới $day",
-                "type": "timeseries",
-                "options": {
+                "type": "barchart",
+                "options": {"orientation": "vertical", "xField": "Ngày", "stacking": "none", "showValue": "never", "xTickLabelRotation": -45,
                              "legend": {"displayMode": "list", "placement": "bottom", "showLegend": true},
                              "tooltip": {"mode": "multi"}
                            },
                 "targets": [
                              {
-                               "format": "time_series",
+                               "format": "table",
                                "rawQuery": true,
                                "editorMode": "code",
                                "refId": "A",
-                               "rawSql": "SELECT CAST(snapshot_date AS timestamp) AT TIME ZONE 'Asia/Ho_Chi_Minh' AS time, total_vehicles AS \"Tổng xe\", unassigned_count AS \"Chưa có driver\", unassigned_over_7d AS \"Chưa có driver > 7 ngày\" FROM rpt.fleet_daily_rollup WHERE scope_path = CAST(${scope:sqlstring} AS ltree) AND snapshot_date BETWEEN CAST(${day:sqlstring} AS date) - 29 AND CAST(${day:sqlstring} AS date) ORDER BY 1;"
+                               "rawSql": "SELECT snapshot_date::text AS \"Ngày\", total_vehicles AS \"Tổng xe\", unassigned_count AS \"Chưa có driver\", unassigned_over_7d AS \"Chưa có driver > 7 ngày\" FROM rpt.fleet_daily_rollup WHERE scope_path = CAST(${scope:sqlstring} AS ltree) AND snapshot_date BETWEEN CAST(${day:sqlstring} AS date) - 29 AND CAST(${day:sqlstring} AS date) ORDER BY 1;"
                              }
                            ]
               },

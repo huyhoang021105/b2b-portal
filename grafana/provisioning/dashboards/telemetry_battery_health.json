@@ -86,11 +86,12 @@
       "gridPos": { "h": 8, "w": 12, "x": 0, "y": 5 },
       "id": 4,
       "title": "Daily Telemetry Reporting Trend (Scope: $scope, đến $day)",
-      "type": "timeseries",
+      "type": "barchart",
+      "options": {"orientation": "vertical", "xField": "day", "stacking": "none", "showValue": "never", "xTickLabelRotation": -45},
       "targets": [
         {
-          "format": "time_series",
-          "rawSql": "SELECT snapshot_date::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh' AS time, vehicles_total AS total, vehicles_reporting AS reporting, vehicles_silent AS silent FROM rpt.telemetry_daily_rollup WHERE scope_path = ${scope:sqlstring}::ltree AND snapshot_date BETWEEN ${day:sqlstring}::date - 29 AND ${day:sqlstring}::date ORDER BY snapshot_date;",
+          "format": "table",
+          "rawSql": "SELECT snapshot_date::text AS day, vehicles_total AS total, vehicles_reporting AS reporting, vehicles_silent AS silent FROM rpt.telemetry_daily_rollup WHERE scope_path = ${scope:sqlstring}::ltree AND snapshot_date BETWEEN ${day:sqlstring}::date - 29 AND ${day:sqlstring}::date ORDER BY snapshot_date;",
           "refId": "A"
         }
       ]
@@ -107,11 +108,12 @@
       "gridPos": { "h": 8, "w": 12, "x": 12, "y": 5 },
       "id": 5,
       "title": "Battery SoH & Anomaly Alerts Trend (Scope: $scope, đến $day)",
-      "type": "timeseries",
+      "type": "barchart",
+      "options": {"orientation": "vertical", "xField": "day", "stacking": "none", "showValue": "never", "xTickLabelRotation": -45},
       "targets": [
         {
-          "format": "time_series",
-          "rawSql": "SELECT snapshot_date::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh' AS time, avg_soh_pct AS avg_soh, vehicles_soh_below_80 AS soh_alerts, vehicles_temp_alert AS temp_alerts FROM rpt.telemetry_daily_rollup WHERE scope_path = ${scope:sqlstring}::ltree AND snapshot_date BETWEEN ${day:sqlstring}::date - 29 AND ${day:sqlstring}::date ORDER BY snapshot_date;",
+          "format": "table",
+          "rawSql": "SELECT snapshot_date::text AS day, avg_soh_pct AS avg_soh, vehicles_soh_below_80 AS soh_alerts, vehicles_temp_alert AS temp_alerts FROM rpt.telemetry_daily_rollup WHERE scope_path = ${scope:sqlstring}::ltree AND snapshot_date BETWEEN ${day:sqlstring}::date - 29 AND ${day:sqlstring}::date ORDER BY snapshot_date;",
           "refId": "A"
         }
       ]
