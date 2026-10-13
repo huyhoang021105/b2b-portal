@@ -1,0 +1,82 @@
+# Isolated week-5 A/B/C benchmark stack (fleet-trend while ingest runs). Never touches the demo stack:
+# own project, network and volume, no container_name, no host ports. Driven by bench/run_w5_abc.sh.
+#   A: table, no Redis   B: table + Redis   C: rpt.mv_fleet_trend, no Redis
+x-app-env: &app-env
+  DB_HOST: postgres
+  DB_PORT: 5432
+  DB_NAME: b2b_w5_bench
+  DB_USER: b2b_portal
+  DB_PASSWORD: ${W5_DB_PASSWORD:-w5-bench-only}
+  REDIS_HOST: redis
+  # Local bench stack only: GLOBAL seed user 7036 (V15).
+  REPORT_API_TOKENS: ${W5_BENCH_TOKEN:?run bench/run_w5_abc.sh, which generates it}:7036
+services:
+  postgres:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_USER: b2b_portal
+      POSTGRES_DB: b2b_w5_bench
+      POSTGRES_PASSWORD: ${W5_DB_PASSWORD:-w5-bench-only}
+    volumes:
+      - w5_postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U b2b_portal -d b2b_w5_bench"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+  app:
+    image: b2b-w5-bench-app
+    pull_policy: never
+    environment:
+      <<: *app-env
+      REPORT_CACHE_ENABLED: ${W5_CACHE:-false}
+      REPORT_FLEET_TREND_MV: ${W5_MV:-false}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/health/ready | grep UP"]
+      interval: 2s
+      timeout: 2s
+      retries: 60
+  # One-shot: daily jobs over the seeded window; MV on so each rollup commit refreshes rpt.mv_fleet_trend.
+  jobs:
+    image: b2b-w5-bench-app
+    pull_policy: never
+    profiles: [seed]
+    command: ["--spring.main.web-application-type=none"]
+    environment:
+      <<: *app-env
+      JOBS_RUN_FROM: "2026-08-24"
+      JOBS_RUN_TO: "2026-09-22"
+      JOBS_RUN_EXIT: "true"
+      REPORT_CACHE_ENABLED: "true"
+      REPORT_FLEET_TREND_MV: "true"
+  client:
+    image: b2b-w5-bench-client
+    pull_policy: never
+    profiles: [seed, load]
+    user: "${W5_UID:-1000}:${W5_GID:-1000}"
+    environment:
+      INGEST_URL: http://app:8080/api/v1/events
+    volumes:
+      - ${W5_OUT:-./build/w5-bench}:/bench
+  apiload:
+    image: python:3.12-alpine
+    profiles: [load]
+    user: "${W5_UID:-1000}:${W5_GID:-1000}"
+    entrypoint: ["python", "-u", "/scripts/api_load_w5.py"]
+    volumes:
+      - ./bench:/scripts:ro
+      - ${W5_OUT:-./build/w5-bench}:/out
+volumes:
+  w5_postgres:
+networks:
+  default:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: ${W5_SUBNET:-169.254.105.0/24}
