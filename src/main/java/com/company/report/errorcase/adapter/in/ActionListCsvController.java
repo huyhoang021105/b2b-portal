@@ -13,8 +13,6 @@ import org.springframework.dao.QueryTimeoutException;
 import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
 import java.util.Base64;
-import java.util.EnumSet;
-import java.util.Set;
 
 @RestController
 @RequestMapping("/action-list")
@@ -42,7 +40,7 @@ public class ActionListCsvController {
         if (scope == null || !scope.matches("[a-z0-9_]{1,64}(\\.[a-z0-9_]{1,64}){0,7}"))
             throw new IllegalArgumentException("scope_path is required and must be a lowercase ltree path with at most 8 levels");
         long started = System.nanoTime();
-        var batch = exports.export(caller, ScopePath.parse(scope), new ActionListFilters(statuses(statuses), severity, assignee, component, sort));
+        var batch = exports.export(caller, ScopePath.parse(scope), new ActionListFilters(ActionListHttpFilters.statuses(statuses), severity, assignee, component, sort));
         byte[] csv = ActionListCsvRenderer.render(batch.rows(), limits.maxBytes());
         String manifest = Base64.getUrlEncoder().withoutPadding().encodeToString(json.writeValueAsBytes(manifest(batch)));
         if (System.nanoTime() - started > limits.timeout().toNanos()) throw new QueryTimeoutException("CSV export timed out");
@@ -69,14 +67,4 @@ public class ActionListCsvController {
         return node;
     }
 
-    private static Set<ErrorCaseStatus> statuses(String raw) {
-        if (raw == null) return null;
-        var result = EnumSet.noneOf(ErrorCaseStatus.class);
-        try {
-            for (String value : raw.split(",", -1)) result.add(ErrorCaseStatus.valueOf(value.trim()));
-        } catch (IllegalArgumentException ex) {
-            throw new IllegalArgumentException("invalid status filter");
-        }
-        return result;
-    }
 }
