@@ -12,6 +12,11 @@ public record DatasetVersion(long runs, long finishedRuns, Instant lastChange) {
     /** A range the job never ran for. */
     public static final DatasetVersion EMPTY = new DatasetVersion(0, 0, null);
 
+    /** A run is still RUNNING: rows read now may be replaced at any moment, so they must not be cached. */
+    public boolean rebuilding() {
+        return runs > finishedRuns;
+    }
+
     /** Compact form for a cache key, e.g. {@code 3.3.1760320812345678}. */
     public String token() {
         long micros = lastChange == null ? 0

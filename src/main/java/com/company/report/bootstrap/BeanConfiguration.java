@@ -10,6 +10,8 @@ import com.company.report.errorcase.application.usecase.ErrorCaseService;
 import com.company.report.errorcase.application.usecase.RequestHourlyRollupService;
 import com.company.report.access.domain.ScopeFilter;
 import com.company.report.fleet.adapter.out.CachingFleetDailyRollupQueryAdapter;
+import com.company.report.fleet.adapter.out.FleetTrendViewRefresher;
+import com.company.report.fleet.adapter.out.MaterializedFleetTrendQueryAdapter;
 import com.company.report.fleet.adapter.out.PostgresFleetDailyRollupQueryAdapter;
 import com.company.report.fleet.domain.FleetDailyRollup;
 import com.company.report.shared.ScopePath;
@@ -23,9 +25,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Value;
 import com.company.report.ingest.application.port.IngestEventRepositoryPort;
 import com.company.report.ingest.application.usecase.IngestEventService;
+import com.company.report.shared.adapter.out.AsyncDatasetChangeDispatcher;
 import com.company.report.shared.adapter.out.DatasetChangeNotifyingRecorder;
 import com.company.report.shared.adapter.out.InMemoryJobRunRecorder;
 import com.company.report.shared.adapter.out.PostgresJobRunRecorder;
+import com.company.report.shared.application.JobNames;
 import com.company.report.shared.application.port.DatasetChangeListener;
 import com.company.report.shared.application.port.DatasetVersionReader;
 import com.company.report.shared.application.port.ReportCache;
@@ -41,6 +45,7 @@ import com.company.report.telemetry.application.port.TelemetrySnapshotRepository
 import com.company.report.telemetry.application.usecase.BuildTelemetryDailyRollupService;
 import com.company.report.telemetry.application.usecase.BuildTelemetryDailySnapshotService;
 import com.company.report.telemetry.application.usecase.TelemetryService;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -48,6 +53,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.Executors;
 
 /**
  * Spring @Configuration class responsible for wiring domain/application ports with infrastructure adapters.
@@ -71,14 +78,24 @@ public class BeanConfiguration {
     }
 
     // --- Shared Job Foundation ---
-    // Every DatasetChangeListener bean (e.g. the report cache) hears about each committed job SUCCESS.
+    // Every DatasetChangeListener bean (report cache, fleet-trend view) hears about each committed rollup, on
+    // its own thread; the context waits for pending calls on shutdown (one-shot jobs run).
+    @Bean(destroyMethod = "close")
+    public AsyncDatasetChangeDispatcher datasetChangeDispatcher(List<DatasetChangeListener> listeners) {
+        return new AsyncDatasetChangeDispatcher(listeners, Executors.newSingleThreadExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "dataset-change");
+            thread.setDaemon(true);
+            return thread;
+        }));
+    }
+
     @Bean
-    public JobRunRecorder jobRunRecorder(Optional<JdbcTemplate> jdbcTemplate, List<DatasetChangeListener> listeners) {
+    public JobRunRecorder jobRunRecorder(Optional<JdbcTemplate> jdbcTemplate, AsyncDatasetChangeDispatcher dispatcher) {
         JobRunRecorder recorder = jdbcTemplate
                 .<JobRunRecorder>map(PostgresJobRunRecorder::new)
                 .orElseGet(InMemoryJobRunRecorder::new);
-        return new DatasetChangeNotifyingRecorder(recorder,
-                (job, day) -> listeners.forEach(listener -> listener.datasetChanged(job, day)));
+        return new DatasetChangeNotifyingRecorder(recorder, dispatcher::datasetChanged,
+                Set.of(JobNames.FLEET_DAILY_ROLLUP));
     }
 
     // --- Telemetry Context (J2) ---
@@ -146,13 +163,19 @@ public class BeanConfiguration {
 
     // --- Fleet Context (J1) ---
     // No DataSource (context smoke test): an empty report instead of failing to start.
-    // fleet-overview and fleet-trend read through the report cache (none unless reports.cache.enabled).
+    // fleet-overview and fleet-trend read through the report cache (none unless reports.cache.enabled);
+    // fleet-trend from rpt.mv_fleet_trend while fresh when reports.fleet-trend.materialized-view.
     @Bean
     public FleetDailyRollupQueryPort fleetDailyRollupQueryPort(Optional<JdbcTemplate> jdbcTemplate, ReportCache cache,
-                                                               DatasetVersionReader versions, ObjectMapper json) {
+            DatasetVersionReader versions, ObjectMapper json,
+            @Value("${reports.fleet-trend.materialized-view:false}") boolean materializedView) {
         return jdbcTemplate
-                .<FleetDailyRollupQueryPort>map(jdbc -> new CachingFleetDailyRollupQueryAdapter(
-                        new PostgresFleetDailyRollupQueryAdapter(jdbc), cache, versions, json))
+                .<FleetDailyRollupQueryPort>map(jdbc -> {
+                    FleetDailyRollupQueryPort table = new PostgresFleetDailyRollupQueryAdapter(jdbc);
+                    FleetDailyRollupQueryPort source = materializedView ? new MaterializedFleetTrendQueryAdapter(
+                            table, jdbc, PostgresFleetDailyRollupQueryAdapter.DEFAULT_TIMEOUT_SECONDS) : table;
+                    return new CachingFleetDailyRollupQueryAdapter(source, cache, versions, json);
+                })
                 .orElseGet(() -> new FleetDailyRollupQueryPort() {
                     @Override
                     public List<FleetDailyRollup> findByDate(LocalDate snapshotDate, ScopeFilter filter) {
@@ -164,6 +187,15 @@ public class BeanConfiguration {
                         return List.of();
                     }
                 });
+    }
+
+    // Its own plain recorder: the announcing JobRunRecorder bean depends on this listener.
+    @Bean
+    @ConditionalOnProperty(name = "reports.fleet-trend.materialized-view", havingValue = "true")
+    public DatasetChangeListener fleetTrendViewRefresher(Optional<JdbcTemplate> jdbcTemplate) {
+        return jdbcTemplate
+                .<DatasetChangeListener>map(jdbc -> new FleetTrendViewRefresher(jdbc, new PostgresJobRunRecorder(jdbc)))
+                .orElseGet(() -> (job, day) -> { });
     }
 
     @Bean

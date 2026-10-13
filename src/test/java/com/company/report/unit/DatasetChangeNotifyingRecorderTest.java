@@ -10,9 +10,11 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.LocalDate;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -31,7 +33,8 @@ class DatasetChangeNotifyingRecorderTest {
 
     private final JobRunRecorder delegate = mock(JobRunRecorder.class);
     private final DatasetChangeListener listener = mock(DatasetChangeListener.class);
-    private final DatasetChangeNotifyingRecorder recorder = new DatasetChangeNotifyingRecorder(delegate, listener);
+    private final DatasetChangeNotifyingRecorder recorder = new DatasetChangeNotifyingRecorder(delegate, listener,
+            Set.of("fleet_daily_rollup"));
 
     @Test
     @DisplayName("SUCCESS is recorded first, then the job's day is announced as changed")
@@ -108,5 +111,17 @@ class DatasetChangeNotifyingRecorderTest {
 
         verify(delegate).succeed(RUN, 3);
         verifyNoInteractions(listener);
+    }
+
+    @Test
+    @DisplayName("a job nobody listens to is passed through and not tracked (backfill bookkeeping rows)")
+    void untrackedJobIsNotAnnounced() {
+        when(delegate.start("backfill_step", DAY)).thenReturn(RUN);
+
+        recorder.succeed(recorder.start("backfill_step", DAY), 1);
+
+        verify(delegate).succeed(RUN, 1);
+        verifyNoInteractions(listener);
+        assertEquals(0, recorder.trackedRuns());
     }
 }

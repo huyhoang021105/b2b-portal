@@ -25,14 +25,15 @@ public class PostgresFleetDailyRollupQueryAdapter implements FleetDailyRollupQue
     public static final int DEFAULT_TIMEOUT_SECONDS = 5;
 
     // Served by the primary key (snapshot_date, scope_path) and idx_fleet_daily_rollup_scope_date (V11).
-    private static final String SELECT = """
+    // Shared with MaterializedFleetTrendQueryAdapter: rpt.mv_fleet_trend has the same columns.
+    static final String COLUMNS = """
             SELECT snapshot_date, CAST(scope_path AS text) AS scope_path,
                    total_vehicles, operational_count, maintenance_count, retired_count,
                    assigned_count, unassigned_count, unassigned_over_7d,
                    added_1d, removed_1d, added_7d, removed_7d,
                    total_drivers, drivers_active, drivers_unassigned
-            FROM rpt.fleet_daily_rollup
             """;
+    private static final String SELECT = COLUMNS + "FROM rpt.fleet_daily_rollup\n";
     private static final String SQL_WITH_DESCENDANTS = SELECT + """
             WHERE snapshot_date = CAST(:snapshotDate AS date) AND scope_path <@ CAST(:scopePath AS ltree)
             ORDER BY scope_path
@@ -47,7 +48,7 @@ public class PostgresFleetDailyRollupQueryAdapter implements FleetDailyRollupQue
             ORDER BY snapshot_date
             """;
 
-    private static final RowMapper<FleetDailyRollup> MAPPER = (rs, rowNum) -> new FleetDailyRollup(
+    static final RowMapper<FleetDailyRollup> MAPPER = (rs, rowNum) -> new FleetDailyRollup(
             rs.getObject("snapshot_date", LocalDate.class),
             ScopePath.parse(rs.getString("scope_path")),
             rs.getInt("total_vehicles"),

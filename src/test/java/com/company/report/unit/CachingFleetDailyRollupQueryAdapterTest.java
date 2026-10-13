@@ -124,4 +124,16 @@ class CachingFleetDailyRollupQueryAdapterTest {
 
         assertEquals(List.of(ROW), adapter.findByDate(DAY, filter));
     }
+
+    @Test
+    @DisplayName("while a rollup run is RUNNING the cache is bypassed: rows read now may be replaced any moment")
+    void runningRebuildBypassesTheCache() {
+        ScopeFilter filter = new ScopeFilter(VN, true);
+        when(versions.current(any(), any(), any())).thenReturn(new DatasetVersion(3, 2, Instant.now()));
+        when(db.findByDate(DAY, filter)).thenReturn(List.of(ROW));
+
+        assertEquals(List.of(ROW), adapter.findByDate(DAY, filter));
+        verify(cache, never()).get(any(), any());
+        verify(cache, never()).put(any(), any(), any());
+    }
 }

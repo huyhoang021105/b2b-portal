@@ -1,0 +1,240 @@
+{
+  "benchmark": "W5 A/B/C fleet-trend under ingest",
+  "run_id": "w5-20261013T042417Z",
+  "generated_at": "2026-10-13T04:32:46.103504+00:00",
+  "code": {
+    "commit": "c678e9380c2eb37846a9a105372d65f3f40fbc12",
+    "branch": "feature/j1/w5-bench-abc",
+    "dirty": false
+  },
+  "machine": {
+    "os": "Linux-6.17.0-1032-oem-x86_64-with-glibc2.39",
+    "cpus": 16,
+    "docker": "29.8.1"
+  },
+  "reproduce": "bash bench/run_w5_abc.sh  (RUN, WARMUP, MEASURE, THREADS, FALLBACK env vars)",
+  "artifacts_dir": "/home/tts/b2b-intern/build/w5-bench/w5-20261013T042417Z",
+  "mv_rows": {
+    "mv_rows": 210,
+    "table_rows": 210
+  },
+  "configs": {
+    "A": {
+      "read_path": "rpt.fleet_daily_rollup, Redis off",
+      "measure": {
+        "requests": 99896,
+        "p50_ms": 4.41,
+        "p95_ms": 8.2,
+        "p99_ms": 10.36,
+        "max_ms": 19.06,
+        "mean_ms": 4.74,
+        "throughput_rps": 1664.93,
+        "status_counts": {
+          "200": 99896
+        }
+      },
+      "cold_pass": {
+        "requests": 14,
+        "p50_ms": 6.56,
+        "p95_ms": 45.26,
+        "p99_ms": 45.26,
+        "max_ms": 45.26,
+        "mean_ms": 9.39,
+        "throughput_rps": 106.48,
+        "status_counts": {
+          "200": 14
+        }
+      },
+      "cache_counter_delta": {},
+      "same_data_as_A": true,
+      "mismatched_requests": [],
+      "watermark": {
+        "rollup_last_finished": "2026-10-13T04:27:33.127348+00:00",
+        "mv_last_refresh_started": "2026-10-13T04:27:33.128661+00:00",
+        "rollup_runs": 30
+      },
+      "ingest_during_measure": {
+        "sent": 16811,
+        "acked": 16811,
+        "throughput_msg_per_sec": 224.14,
+        "p95_event_delivery_ms": 8.59,
+        "pending": 0,
+        "db_rows": 16811,
+        "db_distinct_event_ids": 16811,
+        "lost": 0,
+        "duplicated": 0,
+        "latency_kind": "event_delivery_including_retries"
+      }
+    },
+    "B": {
+      "read_path": "rpt.fleet_daily_rollup + Redis cache",
+      "measure": {
+        "requests": 99887,
+        "p50_ms": 4.44,
+        "p95_ms": 7.98,
+        "p99_ms": 10.14,
+        "max_ms": 19.04,
+        "mean_ms": 4.74,
+        "throughput_rps": 1664.78,
+        "status_counts": {
+          "200": 99887
+        }
+      },
+      "cold_pass": {
+        "requests": 14,
+        "p50_ms": 6.26,
+        "p95_ms": 263.25,
+        "p99_ms": 263.25,
+        "max_ms": 263.25,
+        "mean_ms": 25.11,
+        "throughput_rps": 39.83,
+        "status_counts": {
+          "200": 14
+        }
+      },
+      "cache_counter_delta": {
+        "hit": 116054.0,
+        "miss": 14.0
+      },
+      "same_data_as_A": true,
+      "mismatched_requests": [],
+      "watermark": {
+        "rollup_last_finished": "2026-10-13T04:27:33.127348+00:00",
+        "mv_last_refresh_started": "2026-10-13T04:27:33.128661+00:00",
+        "rollup_runs": 30
+      },
+      "ingest_during_measure": {
+        "sent": 17024,
+        "acked": 17024,
+        "throughput_msg_per_sec": 226.98,
+        "p95_event_delivery_ms": 8.36,
+        "pending": 0,
+        "db_rows": 17024,
+        "db_distinct_event_ids": 17024,
+        "lost": 0,
+        "duplicated": 0,
+        "latency_kind": "event_delivery_including_retries"
+      }
+    },
+    "C": {
+      "read_path": "rpt.mv_fleet_trend (refreshed), Redis off",
+      "measure": {
+        "requests": 97047,
+        "p50_ms": 4.54,
+        "p95_ms": 8.35,
+        "p99_ms": 10.48,
+        "max_ms": 18.18,
+        "mean_ms": 4.88,
+        "throughput_rps": 1617.45,
+        "status_counts": {
+          "200": 97047
+        }
+      },
+      "cold_pass": {
+        "requests": 14,
+        "p50_ms": 5.98,
+        "p95_ms": 38.38,
+        "p99_ms": 38.38,
+        "max_ms": 38.38,
+        "mean_ms": 8.54,
+        "throughput_rps": 117.06,
+        "status_counts": {
+          "200": 14
+        }
+      },
+      "cache_counter_delta": {},
+      "same_data_as_A": true,
+      "mismatched_requests": [],
+      "watermark": {
+        "rollup_last_finished": "2026-10-13T04:27:33.127348+00:00",
+        "mv_last_refresh_started": "2026-10-13T04:27:33.128661+00:00",
+        "rollup_runs": 30
+      },
+      "ingest_during_measure": {
+        "sent": 17044,
+        "acked": 17044,
+        "throughput_msg_per_sec": 227.24,
+        "p95_event_delivery_ms": 8.39,
+        "pending": 0,
+        "db_rows": 17044,
+        "db_distinct_event_ids": 17044,
+        "lost": 0,
+        "duplicated": 0,
+        "latency_kind": "event_delivery_including_retries"
+      }
+    },
+    "B-redis-down": {
+      "read_path": "rpt.fleet_daily_rollup + Redis cache",
+      "measure": {
+        "requests": 40688,
+        "p50_ms": 5.44,
+        "p95_ms": 9.28,
+        "p99_ms": 11.08,
+        "max_ms": 224.63,
+        "mean_ms": 5.83,
+        "throughput_rps": 1356.27,
+        "status_counts": {
+          "200": 40688
+        }
+      },
+      "cold_pass": null,
+      "cache_counter_delta": {
+        "error": 48.0,
+        "hit": 0.0,
+        "miss": 0.0,
+        "skipped": 81328.0
+      },
+      "same_data_as_A": true,
+      "mismatched_requests": [],
+      "watermark": null
+    },
+    "B-recovered": {
+      "read_path": "rpt.fleet_daily_rollup + Redis cache",
+      "measure": {
+        "requests": 41261,
+        "p50_ms": 5.62,
+        "p95_ms": 9.04,
+        "p99_ms": 10.67,
+        "max_ms": 15.32,
+        "mean_ms": 5.74,
+        "throughput_rps": 1375.37,
+        "status_counts": {
+          "200": 41261
+        }
+      },
+      "cold_pass": null,
+      "cache_counter_delta": {
+        "error": 0.0,
+        "hit": 48356.0,
+        "miss": 0.0,
+        "skipped": 1136.0
+      },
+      "same_data_as_A": true,
+      "mismatched_requests": [],
+      "watermark": null
+    }
+  },
+  "request_mix": [
+    "/reports/fleet-trend?scope_path=vn&from=2026-09-16&to=2026-09-22",
+    "/reports/fleet-trend?scope_path=vn&from=2026-08-24&to=2026-09-22",
+    "/reports/fleet-trend?scope_path=vn.xanh_ha_noi&from=2026-09-16&to=2026-09-22",
+    "/reports/fleet-trend?scope_path=vn.xanh_ha_noi&from=2026-08-24&to=2026-09-22",
+    "/reports/fleet-trend?scope_path=vn.xanh_ha_noi.cau_giay&from=2026-09-16&to=2026-09-22",
+    "/reports/fleet-trend?scope_path=vn.xanh_ha_noi.cau_giay&from=2026-08-24&to=2026-09-22",
+    "/reports/fleet-trend?scope_path=vn.xanh_ha_noi.long_bien&from=2026-09-16&to=2026-09-22",
+    "/reports/fleet-trend?scope_path=vn.xanh_ha_noi.long_bien&from=2026-08-24&to=2026-09-22",
+    "/reports/fleet-trend?scope_path=vn.gsm_sai_gon&from=2026-09-16&to=2026-09-22",
+    "/reports/fleet-trend?scope_path=vn.gsm_sai_gon&from=2026-08-24&to=2026-09-22",
+    "/reports/fleet-trend?scope_path=vn.gsm_sai_gon.quan_1&from=2026-09-16&to=2026-09-22",
+    "/reports/fleet-trend?scope_path=vn.gsm_sai_gon.quan_1&from=2026-08-24&to=2026-09-22",
+    "/reports/fleet-trend?scope_path=vn.gsm_sai_gon.quan_7&from=2026-09-16&to=2026-09-22",
+    "/reports/fleet-trend?scope_path=vn.gsm_sai_gon.quan_7&from=2026-08-24&to=2026-09-22"
+  ],
+  "load": {
+    "endpoint": "GET /reports/fleet-trend",
+    "threads": 8,
+    "warmup_s": 5.0,
+    "measure_s": 30.0,
+    "timeout_s": 10
+  }
+}

@@ -42,6 +42,9 @@ dependencies {
     implementation("org.flywaydb:flyway-database-postgresql")
     implementation("net.javacrumbs.shedlock:shedlock-provider-jdbc-template:5.16.0")
 
+    // Parquet export for the Data team (COPY ... TO ... (FORMAT PARQUET)), in-process, no server
+    implementation("org.duckdb:duckdb_jdbc:1.3.2.0")
+
     // JSON log lines (one object per line, MDC traceId included)
     implementation("net.logstash.logback:logstash-logback-encoder:8.0")
 
