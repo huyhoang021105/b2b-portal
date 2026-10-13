@@ -9,15 +9,12 @@ public record ActionListQuery(ScopeFilter scope, Set<ErrorCaseStatus> statuses, 
                               String assignee, String component, ActionListSort sort) {
     public ActionListQuery {
         Objects.requireNonNull(scope, "scope");
-        statuses = statuses == null ? Set.of(ErrorCaseStatus.NEW, ErrorCaseStatus.ACKNOWLEDGED,
-                ErrorCaseStatus.IN_PROGRESS, ErrorCaseStatus.REOPENED) : Set.copyOf(statuses);
-        if (statuses.isEmpty()) throw new IllegalArgumentException("statuses must not be empty");
-        optionalText(assignee, 100); optionalText(component, 50);
-        sort = sort == null ? ActionListSort.LAST_SEEN_DESC : sort;
+        var filters = new ActionListFilters(statuses, severity, assignee, component, sort);
+        statuses = filters.statuses();
+        sort = filters.sort();
     }
 
-    private static void optionalText(String value, int max) {
-        if (value != null && (value.isBlank() || value.length() > max))
-            throw new IllegalArgumentException("invalid filter text");
+    public ActionListFilters filters() {
+        return new ActionListFilters(statuses, severity, assignee, component, sort);
     }
 }
