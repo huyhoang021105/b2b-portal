@@ -25,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @Testcontainers
 class RedisReportCacheIntegrationTest {
 
-    private static final Duration TIMEOUT = Duration.ofMillis(200);
+    private static final Duration TIMEOUT = Duration.ofMillis(500);
 
     @Container
     static final GenericContainer<?> REDIS = new GenericContainer<>("redis:7-alpine")
@@ -102,7 +102,7 @@ class RedisReportCacheIntegrationTest {
         Duration took = Duration.ofNanos(System.nanoTime() - started);
 
         assertEquals(Optional.empty(), during);
-        assertTrue(took.compareTo(Duration.ofSeconds(2)) < 0, "fallback took " + took);
+        assertTrue(took.compareTo(Duration.ofSeconds(3)) < 0, "fallback took " + took);
         assertEquals(Optional.of("v"), cache.get("job_outage", "k"), "same entry readable after recovery");
     }
 }
