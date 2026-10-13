@@ -4,6 +4,7 @@ import com.company.report.access.domain.ScopeFilter;
 import com.company.report.fleet.application.port.FleetDailyRollupQueryPort;
 import com.company.report.fleet.domain.FleetDailyRollup;
 import com.company.report.shared.ScopePath;
+import com.company.report.shared.application.DatasetVersion;
 import com.company.report.shared.application.JobNames;
 import com.company.report.shared.application.port.DatasetVersionReader;
 import com.company.report.shared.application.port.ReportCache;
@@ -24,7 +25,8 @@ import java.util.function.Supplier;
  * only after the access check, with the filter it produced; the key holds that filter and the dataset version
  * of fleet_daily_rollup for the days read, so a narrower caller never gets a wider entry and a committed
  * rebuild is a miss on the next request. The version is read before the rows: rows read during a rebuild are
- * stored under the version that is already being replaced. Failures (503) are thrown and never stored.
+ * stored under the version that is already being replaced. Failures (503) are thrown and never stored, and
+ * nothing is read from or written to the cache while a rollup run is RUNNING.
  */
 public class CachingFleetDailyRollupQueryAdapter implements FleetDailyRollupQueryPort {
 
@@ -49,18 +51,22 @@ public class CachingFleetDailyRollupQueryAdapter implements FleetDailyRollupQuer
     @Override
     public List<FleetDailyRollup> findByDate(LocalDate snapshotDate, ScopeFilter filter) {
         String mode = filter.includeDescendants() ? "subtree" : "self";
-        String key = "day:" + versions.current(JOB, snapshotDate, snapshotDate).token()
-                + ":" + snapshotDate + ":" + mode + ":" + filter.path();
-        return cached(key, () -> db.findByDate(snapshotDate, filter));
+        DatasetVersion version = versions.current(JOB, snapshotDate, snapshotDate);
+        String key = "day:" + version.token() + ":" + snapshotDate + ":" + mode + ":" + filter.path();
+        return cached(version, key, () -> db.findByDate(snapshotDate, filter));
     }
 
     @Override
     public List<FleetDailyRollup> findTrend(ScopePath scope, LocalDate from, LocalDate to) {
-        String key = "trend:" + versions.current(JOB, from, to).token() + ":" + from + ":" + to + ":" + scope;
-        return cached(key, () -> db.findTrend(scope, from, to));
+        DatasetVersion version = versions.current(JOB, from, to);
+        String key = "trend:" + version.token() + ":" + from + ":" + to + ":" + scope;
+        return cached(version, key, () -> db.findTrend(scope, from, to));
     }
 
-    private List<FleetDailyRollup> cached(String key, Supplier<List<FleetDailyRollup>> query) {
+    private List<FleetDailyRollup> cached(DatasetVersion version, String key, Supplier<List<FleetDailyRollup>> query) {
+        if (version.rebuilding()) {
+            return query.get();
+        }
         Optional<List<FleetDailyRollup>> hit = cache.get(JOB, key).flatMap(this::read);
         if (hit.isPresent()) {
             return hit.get();

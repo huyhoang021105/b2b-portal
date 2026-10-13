@@ -57,11 +57,12 @@ class ParquetExportIntegrationTest {
 
     private static JdbcTemplate jdbc;
     private static ParquetExportService exports;
+    private static PostgresJobRunRecorder recorder;
 
     @BeforeAll
     static void buildDay() throws Exception {
         jdbc = MockFleetEvents.migrate(POSTGRES);
-        PostgresJobRunRecorder recorder = new PostgresJobRunRecorder(jdbc);
+        recorder = new PostgresJobRunRecorder(jdbc);
         PostgresJobRunHistoryAdapter history = new PostgresJobRunHistoryAdapter(jdbc);
         MockFleetEvents.loadEvents(jdbc);
         new BuildVehicleDailySnapshotService(new PostgresVehicleStateSourceAdapter(jdbc),
@@ -140,6 +141,31 @@ class ParquetExportIntegrationTest {
         assertThrows(IllegalArgumentException.class, () -> exports.export("fleet_daily_rollup", DAY, "vn'; --", dir));
         assertEquals(List.of(ExportDataset.FLEET_DAILY_ROLLUP, ExportDataset.VEHICLE_DAILY_SNAPSHOT),
                 List.of(ExportDataset.values()));
+    }
+
+    @Test
+    @DisplayName("a missing output directory is created; only the final files remain, no temp files")
+    void createsDirectoryAndLeavesNoTempFiles(@TempDir Path dir) throws Exception {
+        Path target = dir.resolve("data/2026-08-24");
+
+        ExportManifest manifest = exports.export("fleet_daily_rollup", DAY, "vn", target);
+
+        try (var files = Files.list(target)) {
+            assertEquals(List.of("fleet_daily_rollup_2026-08-24_vn.manifest.json", "fleet_daily_rollup_2026-08-24_vn.parquet"),
+                    files.map(f -> f.getFileName().toString()).sorted().toList());
+        }
+        assertFalse(manifest.jobRunIds().contains("null"));
+    }
+
+    @Test
+    @DisplayName("refused while the day is being rebuilt: rows and data_as_of could disagree")
+    void refusesWhileRunning(@TempDir Path dir) {
+        var run = recorder.start("fleet_daily_rollup", DAY);
+        try {
+            assertThrows(IllegalStateException.class, () -> exports.export("fleet_daily_rollup", DAY, "vn", dir));
+        } finally {
+            recorder.fail(run, "test: rebuild abandoned");
+        }
     }
 
     private static List<Map<String, Object>> parquet(String file, String sql) throws Exception {

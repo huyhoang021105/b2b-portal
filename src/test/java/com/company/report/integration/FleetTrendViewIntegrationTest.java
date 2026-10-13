@@ -10,6 +10,8 @@ import com.company.report.fleet.application.usecase.BuildFleetDailyRollupService
 import com.company.report.fleet.application.usecase.BuildVehicleDailySnapshotService;
 import com.company.report.fleet.domain.FleetDailyRollup;
 import com.company.report.shared.ScopePath;
+import com.company.report.shared.adapter.out.AsyncDatasetChangeDispatcher;
+import com.company.report.shared.adapter.out.DatasetChangeNotifyingRecorder;
 import com.company.report.shared.adapter.out.PostgresJobRunHistoryAdapter;
 import com.company.report.shared.adapter.out.PostgresJobRunRecorder;
 import com.company.report.shared.application.JobNames;
@@ -20,12 +22,17 @@ import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestMethodOrder;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.Executors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -147,6 +154,28 @@ class FleetTrendViewIntegrationTest {
         assertEquals(before, refreshes());
         assertTrue(view.viewIsFresh());
         assertTrue(before >= 2);
+    }
+
+    @Test
+    @Order(7)
+    @DisplayName("rollup committed inside an outer transaction (backfill path): the view is refreshed after commit")
+    void refreshAfterOuterTransaction() {
+        AsyncDatasetChangeDispatcher dispatcher =
+                new AsyncDatasetChangeDispatcher(List.of(refresher), Executors.newSingleThreadExecutor());
+        DatasetChangeNotifyingRecorder jobRecorder =
+                new DatasetChangeNotifyingRecorder(recorder, dispatcher::datasetChanged, Set.of(JobNames.FLEET_DAILY_ROLLUP));
+
+        new TransactionTemplate(new DataSourceTransactionManager(jdbc.getDataSource())).executeWithoutResult(tx -> {
+            UUID run = jobRecorder.start(JobNames.FLEET_DAILY_ROLLUP, TO);
+            jdbc.update("UPDATE rpt.fleet_daily_rollup SET removed_1d = 55 WHERE snapshot_date = ? "
+                    + "AND scope_path = 'vn'", TO);
+            jobRecorder.succeed(run, 7);
+        });
+        dispatcher.close();
+
+        assertTrue(view.viewIsFresh());
+        assertEquals(55, jdbc.queryForObject("SELECT removed_1d FROM rpt.mv_fleet_trend WHERE snapshot_date = ? "
+                + "AND scope_path = 'vn'", Integer.class, TO), "the refresh committed, not only its log row");
     }
 
     private static Integer refreshes() {

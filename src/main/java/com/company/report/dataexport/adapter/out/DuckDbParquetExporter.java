@@ -16,6 +16,7 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -23,6 +24,7 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -73,12 +75,18 @@ public class DuckDbParquetExporter implements ParquetExportPort {
                     new Column("status_changed", "BOOLEAN"), new Column("sync_status", "VARCHAR"),
                     new Column("job_run_id", "VARCHAR"))));
 
+    private static final int FETCH_SIZE = 1_000;
+    private static final int BATCH_SIZE = 1_000;
+
     private final JdbcTemplate jdbc;
     private final ObjectMapper json;
     private final TransactionTemplate snapshot;
 
     public DuckDbParquetExporter(JdbcTemplate jdbc, ObjectMapper json) {
-        this.jdbc = Objects.requireNonNull(jdbc, "jdbc must not be null");
+        Objects.requireNonNull(jdbc, "jdbc must not be null");
+        // Streams the rows (PostgreSQL only uses a cursor inside a transaction, which the export has).
+        this.jdbc = new JdbcTemplate(Objects.requireNonNull(jdbc.getDataSource(), "jdbc needs a DataSource"));
+        this.jdbc.setFetchSize(FETCH_SIZE);
         this.json = Objects.requireNonNull(json, "json must not be null");
         this.snapshot = new TransactionTemplate(new DataSourceTransactionManager(jdbc.getDataSource()));
         snapshot.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
@@ -88,11 +96,37 @@ public class DuckDbParquetExporter implements ParquetExportPort {
     @Override
     public ExportManifest export(ExportDataset dataset, LocalDate day, ScopePath scope, Path directory) {
         Spec spec = SPECS.get(dataset);
-        Path parquet = directory.toAbsolutePath().resolve(dataset.id() + "_" + day + "_" + scope + ".parquet");
-        ExportManifest manifest = snapshot.execute(tx -> write(spec, dataset, day, scope, parquet));
-        writeManifest(manifest, spec, directory.toAbsolutePath()
-                .resolve(dataset.id() + "_" + day + "_" + scope + ".manifest.json"));
-        return manifest;
+        Path dir = directory.toAbsolutePath();
+        String base = dataset.id() + "_" + day + "_" + scope;
+        Path parquet = dir.resolve(base + ".parquet");
+        Path parquetTmp = dir.resolve(base + ".parquet.tmp");
+        Path manifestTmp = dir.resolve(base + ".manifest.json.tmp");
+        try {
+            Files.createDirectories(dir);
+            // Written under .tmp names, then moved: a failed run never leaves a half file under the final name,
+            // and the manifest (moved last) only exists next to a complete Parquet file.
+            ExportManifest written = snapshot.execute(tx -> write(spec, dataset, day, scope, parquetTmp));
+            ExportManifest manifest = new ExportManifest(written.dataset(), day, written.scope(), written.rows(),
+                    written.dataAsOf(), written.jobRunIds(), parquet.toString(), written.sha256());
+            writeManifest(manifest, spec, manifestTmp);
+            Files.move(parquetTmp, parquet, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            Files.move(manifestTmp, dir.resolve(base + ".manifest.json"),
+                    StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            return manifest;
+        } catch (IOException e) {
+            throw new UncheckedIOException("parquet export to " + dir + " failed", e);
+        } finally {
+            deleteQuietly(parquetTmp);
+            deleteQuietly(manifestTmp);
+        }
+    }
+
+    private static void deleteQuietly(Path file) {
+        try {
+            Files.deleteIfExists(file);
+        } catch (IOException ignored) {
+            // best effort: a leftover .tmp is never read as an export
+        }
     }
 
     private ExportManifest write(Spec spec, ExportDataset dataset, LocalDate day, ScopePath scope, Path parquet) {
@@ -101,14 +135,18 @@ public class DuckDbParquetExporter implements ParquetExportPort {
         if (dataAsOf == null) {
             throw new IllegalStateException(spec.job() + " has no successful build of " + day + ", nothing to export");
         }
+        if (Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM ops.job_run_log WHERE job_name = ? "
+                + "AND target_date = ? AND status = 'RUNNING')", Boolean.class, spec.job(), day))) {
+            throw new IllegalStateException(spec.job() + " is rebuilding " + day + ", export it once the run ends");
+        }
         String select = spec.columns().stream()
                 .map(c -> "CAST(" + c.source() + " AS text) AS " + c.name()).collect(Collectors.joining(", "));
         String insert = spec.columns().stream()
                 .map(c -> "CAST(? AS " + c.type() + ")").collect(Collectors.joining(", "));
         TreeSet<String> runIds = new TreeSet<>();
         long[] rows = {0};
-        try (Connection duck = DriverManager.getConnection("jdbc:duckdb:")) {
-            duck.createStatement().execute("CREATE TABLE export (" + spec.columns().stream()
+        try (Connection duck = DriverManager.getConnection("jdbc:duckdb:"); Statement ddl = duck.createStatement()) {
+            ddl.execute("CREATE TABLE export (" + spec.columns().stream()
                     .map(c -> c.name() + " " + c.type()).collect(Collectors.joining(", ")) + ")");
             try (PreparedStatement add = duck.prepareStatement("INSERT INTO export VALUES (" + insert + ")")) {
                 jdbc.query("SELECT " + select + " FROM " + spec.table() + " WHERE snapshot_date = ? AND "
@@ -117,12 +155,17 @@ public class DuckDbParquetExporter implements ParquetExportPort {
                         add.setString(i, rs.getString(i));
                     }
                     add.addBatch();
-                    runIds.add(String.valueOf(rs.getString("job_run_id")));
-                    rows[0]++;
+                    String runId = rs.getString("job_run_id");
+                    if (runId != null) {
+                        runIds.add(runId);
+                    }
+                    if (++rows[0] % BATCH_SIZE == 0) {
+                        add.executeBatch();
+                    }
                 }, day, scope.toString());
                 add.executeBatch();
             }
-            duck.createStatement().execute("COPY export TO '" + parquet.toString().replace("'", "''")
+            ddl.execute("COPY export TO '" + parquet.toString().replace("'", "''")
                     + "' (FORMAT PARQUET, COMPRESSION ZSTD)");
         } catch (SQLException e) {
             throw new IllegalStateException("parquet export of " + dataset.id() + " " + day + " failed", e);

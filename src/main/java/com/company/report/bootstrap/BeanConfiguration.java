@@ -25,9 +25,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Value;
 import com.company.report.ingest.application.port.IngestEventRepositoryPort;
 import com.company.report.ingest.application.usecase.IngestEventService;
+import com.company.report.shared.adapter.out.AsyncDatasetChangeDispatcher;
 import com.company.report.shared.adapter.out.DatasetChangeNotifyingRecorder;
 import com.company.report.shared.adapter.out.InMemoryJobRunRecorder;
 import com.company.report.shared.adapter.out.PostgresJobRunRecorder;
+import com.company.report.shared.application.JobNames;
 import com.company.report.shared.application.port.DatasetChangeListener;
 import com.company.report.shared.application.port.DatasetVersionReader;
 import com.company.report.shared.application.port.ReportCache;
@@ -51,6 +53,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.Executors;
 
 /**
  * Spring @Configuration class responsible for wiring domain/application ports with infrastructure adapters.
@@ -74,14 +78,24 @@ public class BeanConfiguration {
     }
 
     // --- Shared Job Foundation ---
-    // Every DatasetChangeListener bean (e.g. the report cache) hears about each committed job SUCCESS.
+    // Every DatasetChangeListener bean (report cache, fleet-trend view) hears about each committed rollup, on
+    // its own thread; the context waits for pending calls on shutdown (one-shot jobs run).
+    @Bean(destroyMethod = "close")
+    public AsyncDatasetChangeDispatcher datasetChangeDispatcher(List<DatasetChangeListener> listeners) {
+        return new AsyncDatasetChangeDispatcher(listeners, Executors.newSingleThreadExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "dataset-change");
+            thread.setDaemon(true);
+            return thread;
+        }));
+    }
+
     @Bean
-    public JobRunRecorder jobRunRecorder(Optional<JdbcTemplate> jdbcTemplate, List<DatasetChangeListener> listeners) {
+    public JobRunRecorder jobRunRecorder(Optional<JdbcTemplate> jdbcTemplate, AsyncDatasetChangeDispatcher dispatcher) {
         JobRunRecorder recorder = jdbcTemplate
                 .<JobRunRecorder>map(PostgresJobRunRecorder::new)
                 .orElseGet(InMemoryJobRunRecorder::new);
-        return new DatasetChangeNotifyingRecorder(recorder,
-                (job, day) -> listeners.forEach(listener -> listener.datasetChanged(job, day)));
+        return new DatasetChangeNotifyingRecorder(recorder, dispatcher::datasetChanged,
+                Set.of(JobNames.FLEET_DAILY_ROLLUP));
     }
 
     // --- Telemetry Context (J2) ---

@@ -55,6 +55,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.hamcrest.Matchers.contains;
@@ -105,7 +106,7 @@ class FleetReportCacheIntegrationTest {
         RedisReportCache cache = new RedisReportCache(redis, Duration.ofMinutes(10), Duration.ZERO,
                 Clock.systemUTC(), new SimpleMeterRegistry());
         recorder = new DatasetChangeNotifyingRecorder(new PostgresJobRunRecorder(jdbc),
-                (job, day) -> cache.evictJob(job));
+                (job, day) -> cache.evictJob(job), Set.of(JobNames.FLEET_DAILY_ROLLUP));
 
         PostgresJobRunHistoryAdapter history = new PostgresJobRunHistoryAdapter(jdbc);
         MockFleetEvents.loadEvents(jdbc);
