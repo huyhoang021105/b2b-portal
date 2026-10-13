@@ -49,6 +49,7 @@ services:
       ALERTS_EVALUATION_ENABLED: ${ALERTS_EVALUATION_ENABLED:-false}
       REDIS_HOST: redis
       REPORT_CACHE_ENABLED: ${REPORT_CACHE_ENABLED:-true}
+      REPORT_FLEET_TREND_MV: ${REPORT_FLEET_TREND_MV:-false}
     ports:
       - "${SERVER_PORT:-8080}:8080"
     depends_on:
@@ -92,6 +93,7 @@ services:
       # Each committed day evicts the app's cached reports of that job.
       REDIS_HOST: redis
       REPORT_CACHE_ENABLED: ${REPORT_CACHE_ENABLED:-true}
+      REPORT_FLEET_TREND_MV: ${REPORT_FLEET_TREND_MV:-false}
     depends_on:
       client:
         condition: service_completed_successfully

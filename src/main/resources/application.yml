@@ -68,6 +68,9 @@ reports:
     enabled: ${REPORT_CACHE_ENABLED:false}
     ttl: ${REPORT_CACHE_TTL:PT10M}
     pause-after-failure: ${REPORT_CACHE_PAUSE:PT5S}
+  # Benchmark config C: fleet-trend from rpt.mv_fleet_trend, refreshed after each rollup run.
+  fleet-trend:
+    materialized-view: ${REPORT_FLEET_TREND_MV:false}
 
 error-cases:
   outbox-retry-limit: ${OUTBOX_RETRY_LIMIT:3}
