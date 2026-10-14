@@ -27,6 +27,10 @@ spring:
       connect-timeout: ${REDIS_TIMEOUT:200ms}
 
 management:
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
   health:
     # Redis is an optional cache: its outage must not turn health or readiness DOWN.
     redis:

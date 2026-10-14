@@ -6,7 +6,7 @@ services:
       JOBS_LOCK_MINIMUM: "PT0S"
     ports: !override ["127.0.0.1::8080"]
   grafana:
-    image: grafana/grafana-oss:10.4.0
+    image: grafana/grafana:13.0.2
     environment:
       DB_HOST: postgres
       DB_PORT: "5432"
