@@ -56,6 +56,7 @@ class TelemetryReportHttpIntegrationTest {
 
     @BeforeEach void fixture() {
         jdbc.execute("TRUNCATE rpt.telemetry_daily_snapshot, rpt.vehicle_daily_snapshot, ops.job_run_log CASCADE");
+        jdbc.update("DELETE FROM ops.dataset_revision WHERE dataset IN (?,?)",JobNames.FLEET_VEHICLE_SNAPSHOT,TEL);
         jdbc.update("DELETE FROM identity.tenant WHERE id IN (8100,8101,8102)");
         jdbc.update("UPDATE authz.user_role_assignment SET active=true, revoked_at=NULL WHERE user_account_id=7005");
         new ResourceDatabasePopulator(new ClassPathResource("telemetry/scoped-daily.sql")).execute(jdbc.getDataSource());
@@ -75,7 +76,8 @@ class TelemetryReportHttpIntegrationTest {
         var response=read(path,token,params); assertEquals(HttpStatus.OK,response.getStatusCode(),response.getBody());
         assertEquals("no-store",response.getHeaders().getCacheControl());
         var result=json.readTree(response.getBody()); var meta=result.path("meta");
-        assertTrue(meta.get("data_as_of").isNull()); assertTrue(meta.get("revision").isNull());
+        assertTrue(meta.get("data_as_of").isNull()); assertEquals(0,meta.get("revision").asLong());
+        assertEquals(2,meta.path("source_revisions").size());
         assertNotNull(Instant.parse(meta.get("read_transaction_started_at").asText()));
         assertNotNull(Instant.parse(meta.get("generated_at").asText()));
         assertEquals(2,meta.path("source_versions").size());
@@ -203,11 +205,14 @@ class TelemetryReportHttpIntegrationTest {
         var before=delegate.current(TEL,DAY,DAY); var workers=Executors.newSingleThreadExecutor();
         try {
             var result=workers.submit(()->reader.daily(7005,ScopePath.parse(NODE),DAY)); assertTrue(pinned.await(10,TimeUnit.SECONDS));
-            jdbc.update("UPDATE rpt.telemetry_daily_snapshot SET soh_pct_last=1 WHERE vehicle_id=4000000001 AND revision=2");
+            var transaction=new org.springframework.transaction.support.TransactionTemplate(new org.springframework.jdbc.datasource.DataSourceTransactionManager(jdbc.getDataSource()));
+            transaction.executeWithoutResult(status->{jdbc.update("UPDATE rpt.telemetry_daily_snapshot SET soh_pct_last=1 WHERE vehicle_id=4000000001 AND revision=2");
             version(TEL,DAY,"SUCCESS");
             jdbc.update("UPDATE authz.user_role_assignment SET active=false,revoked_at=clock_timestamp() WHERE user_account_id=7005");
+            new com.company.report.shared.adapter.out.PostgresDatasetRevisionWriter(jdbc).bump(TEL,DAY);});
             changed.countDown(); var read=result.get(10,TimeUnit.SECONDS);
             assertEquals(before,read.telemetryVersion()); assertEquals(80,read.data().avgSohPct());
+            assertEquals(0,read.revision());assertNull(read.dataAsOf());assertNotNull(delegate.current(TEL,DAY,DAY).committedAt());
             assertNotEquals(before,delegate.current(TEL,DAY,DAY));
             assertEquals(HttpStatus.FORBIDDEN,read(PATHS.get(0),"tree",Map.of()).getStatusCode());
         } finally { changed.countDown(); workers.shutdownNow(); }
@@ -229,14 +234,14 @@ class TelemetryReportHttpIntegrationTest {
         var config=new TelemetryReportConfiguration();
         var access=new ReportAccessService(new PostgresScopeGrantReader(jdbc),Clock.systemUTC());
         var versions=new PostgresDatasetVersionReader(jdbc);
-        var mvc=MockMvcBuilders.standaloneSetup(new TelemetryReportController(config.telemetryReportReader(Optional.of(dead),access,versions)))
+        var mvc=MockMvcBuilders.standaloneSetup(new TelemetryReportController(config.telemetryReportReader(Optional.of(dead),access,versions,new com.company.report.shared.adapter.out.NoReportCache(),json)))
                 .setControllerAdvice(new AccessExceptionHandler(),new GlobalExceptionHandler()).addFilters(new ReportCallerFilter("self:7002",json)).build();
         for(String path:PATHS) {
             var result=mvc.perform(get(path).header("Authorization","Bearer self").param("scope_path",NODE).param("date",DAY.toString()))
                     .andExpect(status().isServiceUnavailable()).andReturn();
             for(String secret:List.of("outage-user","outage-secret","jdbc:","SELECT")) assertFalse(result.getResponse().getContentAsString().contains(secret));
         }
-        var empty=config.telemetryReportReader(Optional.empty(),access,versions);
+        var empty=config.telemetryReportReader(Optional.empty(),access,versions,new com.company.report.shared.adapter.out.NoReportCache(),json);
         assertThrows(OperationsUnavailableException.class,()->empty.daily(7002,ScopePath.parse(NODE),DAY));
         assertThrows(OperationsUnavailableException.class,()->empty.vehicles(7002,ScopePath.parse(NODE),DAY,TelemetryStatus.MISSING,null,50));
     }

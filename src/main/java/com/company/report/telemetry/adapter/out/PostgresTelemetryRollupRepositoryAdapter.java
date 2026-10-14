@@ -1,6 +1,10 @@
 package com.company.report.telemetry.adapter.out;
 
 import com.company.report.shared.Ratio;
+import com.company.report.shared.adapter.out.PostgresDatasetRevisionWriter;
+import com.company.report.telemetry.application.usecase.BuildTelemetryDailyRollupService;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import com.company.report.shared.ScopePath;
 import com.company.report.access.domain.ScopeFilter;
 import com.company.report.shared.adapter.out.ReportQueryTimeout;
@@ -22,6 +26,7 @@ import java.util.UUID;
 public class PostgresTelemetryRollupRepositoryAdapter implements TelemetryRepositoryPort {
 
     private final JdbcTemplate jdbcTemplate;
+    private final TransactionTemplate transaction;
 
     private static final RowMapper<TelemetryDailyRollup> ROW_MAPPER = (rs, rowNum) -> {
         long id = rs.getLong("id");
@@ -55,6 +60,7 @@ public class PostgresTelemetryRollupRepositoryAdapter implements TelemetryReposi
 
     public PostgresTelemetryRollupRepositoryAdapter(JdbcTemplate jdbcTemplate) {
         this.jdbcTemplate = Objects.requireNonNull(jdbcTemplate, "jdbcTemplate must not be null");
+        this.transaction = new TransactionTemplate(new DataSourceTransactionManager(jdbcTemplate.getDataSource()));
     }
 
     @Override public java.util.Map<String,Object> executionMetadata(LocalDate date) {
@@ -154,7 +160,11 @@ public class PostgresTelemetryRollupRepositoryAdapter implements TelemetryReposi
                     """;
 
         Date sqlDate = Date.valueOf(snapshotDate);
-        return jdbcTemplate.update(sql, sqlDate, sqlDate, sqlDate, effectiveRunId);
+        return Objects.requireNonNull(transaction.execute(status -> {
+            int written = jdbcTemplate.update(sql, sqlDate, sqlDate, sqlDate, effectiveRunId);
+            new PostgresDatasetRevisionWriter(jdbcTemplate).bump(BuildTelemetryDailyRollupService.JOB_NAME, snapshotDate);
+            return written;
+        }));
     }
 
     @Override
@@ -239,17 +249,20 @@ public class PostgresTelemetryRollupRepositoryAdapter implements TelemetryReposi
                     updated_at = now()
                 """;
         BigDecimal rateVal = rollup.getReportingRate() != null ? rollup.getReportingRate().value() : null;
-        jdbcTemplate.update(sql,
-                Date.valueOf(rollup.getRollupDate()),
-                rollup.getScopePath().toString(),
-                rollup.getVehiclesTotal(),
-                rollup.getVehiclesReporting(),
-                rollup.getVehiclesSilent(),
-                rateVal,
-                rollup.getAvgSohPct(),
-                rollup.getVehiclesSohBelow80(),
-                rollup.getVehiclesTempAlert(),
-                rollup.getJobRunId()
-        );
+        transaction.executeWithoutResult(status -> {
+            jdbcTemplate.update(sql,
+                    Date.valueOf(rollup.getRollupDate()),
+                    rollup.getScopePath().toString(),
+                    rollup.getVehiclesTotal(),
+                    rollup.getVehiclesReporting(),
+                    rollup.getVehiclesSilent(),
+                    rateVal,
+                    rollup.getAvgSohPct(),
+                    rollup.getVehiclesSohBelow80(),
+                    rollup.getVehiclesTempAlert(),
+                    rollup.getJobRunId()
+            );
+            new PostgresDatasetRevisionWriter(jdbcTemplate).bump(BuildTelemetryDailyRollupService.JOB_NAME, rollup.getRollupDate());
+        });
     }
 }

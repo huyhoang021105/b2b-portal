@@ -1,6 +1,8 @@
 package com.company.report.telemetry.adapter.out;
 
 import com.company.report.shared.ScopePath;
+import com.company.report.shared.adapter.out.PostgresDatasetRevisionWriter;
+import com.company.report.telemetry.application.usecase.BuildTelemetryDailySnapshotService;
 import com.company.report.telemetry.application.port.TelemetrySnapshotRepositoryPort;
 import com.company.report.telemetry.domain.TelemetryDailySnapshot;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -56,7 +58,7 @@ public class PostgresTelemetrySnapshotRepositoryAdapter implements TelemetrySnap
             // Acquire before reading: a waiting writer gets a fresh READ COMMITTED view.
             jdbcTemplate.queryForObject("SELECT pg_advisory_xact_lock(7421, ?)",
                     (rs, n) -> 0, Math.toIntExact(snapshotDate.toEpochDay()));
-            return jdbcTemplate.queryForObject("""
+            int written = jdbcTemplate.queryForObject("""
                 WITH source AS MATERIALIZED (
                     SELECT *, (payload->>'vehicle_id')::bigint AS vehicle_id
                     FROM ops.ingest_event
@@ -100,6 +102,8 @@ public class PostgresTelemetrySnapshotRepositoryAdapter implements TelemetrySnap
                 ) SELECT count(*) FROM inserted
                 """, Integer.class, snapshotDate, snapshotDate, snapshotDate, snapshotDate,
                     snapshotDate, run, snapshotDate, snapshotDate.toString(), run);
+            new PostgresDatasetRevisionWriter(jdbcTemplate).bump(BuildTelemetryDailySnapshotService.JOB_NAME, snapshotDate);
+            return written;
         }));
     }
 

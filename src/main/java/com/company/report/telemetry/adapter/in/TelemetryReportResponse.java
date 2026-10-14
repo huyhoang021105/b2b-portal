@@ -11,14 +11,16 @@ import java.util.*;
 
 public record TelemetryReportResponse<T>(T data, Meta meta) {
     public static <T> TelemetryReportResponse<T> of(T data, TelemetryReadResult<?> read) {
-        return new TelemetryReportResponse<>(data, new Meta(null, Instant.now(), null, read.nextCursor(),
+        return new TelemetryReportResponse<>(data, new Meta(read.dataAsOf(), Instant.now(), read.revision(), read.nextCursor(),
                 read.readTransactionStartedAt(), Map.of("fleet_vehicle_snapshot", read.fleetVersion().token(),
                 "telemetry_daily_snapshot", read.telemetryVersion().token()),
-                read.fleetVersion().rebuilding() || read.telemetryVersion().rebuilding()));
+                read.fleetVersion().rebuilding() || read.telemetryVersion().rebuilding(),
+                Map.of("fleet_vehicle_snapshot", read.fleetVersion().revision(),
+                        "telemetry_daily_snapshot", read.telemetryVersion().revision())));
     }
     @JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
     public record Meta(Instant dataAsOf, Instant generatedAt, Long revision, String nextCursor,
-            Instant readTransactionStartedAt, Map<String,String> sourceVersions, boolean rebuilding) { }
+            Instant readTransactionStartedAt, Map<String,String> sourceVersions, boolean rebuilding, Map<String,Long> sourceRevisions) { }
     @JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
     public record Daily(LocalDate date, String scopePath, long vehiclesTotal, long vehiclesReporting,
             long vehiclesSilent, long vehiclesMissing, BigDecimal reportingRate, Double avgSohPct,
