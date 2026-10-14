@@ -1,0 +1,52 @@
+{
+  "recall": 1.0,
+  "precision": 0.8571428571428571,
+  "tp": 6,
+  "fixture": "j2-incidents.csv",
+  "fp": 1,
+  "rules": {
+    "R1_REQUEST_ERROR_RATE": {
+      "tp": 2,
+      "fp": 0,
+      "fn": 0,
+      "mttd_seconds_sum": 14400,
+      "precision": 1.0,
+      "recall": 1.0,
+      "mttd_seconds": 7200.0
+    },
+    "R2_REQUEST_P95": {
+      "tp": 2,
+      "fp": 1,
+      "fn": 0,
+      "mttd_seconds_sum": 14400,
+      "precision": 0.6666666666666666,
+      "recall": 1.0,
+      "mttd_seconds": 7200.0
+    },
+    "C1_P1_CASE_OVERDUE": {
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "mttd_seconds_sum": 3600,
+      "precision": 1.0,
+      "recall": 1.0,
+      "mttd_seconds": 3600.0
+    },
+    "T1_TELEMETRY_MISSING": {
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "mttd_seconds_sum": 172800,
+      "precision": 1.0,
+      "recall": 1.0,
+      "mttd_seconds": 172800.0
+    }
+  },
+  "fn": 0,
+  "mttd_seconds": 34200.0,
+  "measurement": "labelled synthetic replay; production conditions/evaluator/PostgreSQL store; event-time MTTD",
+  "limitations": [
+    "02:00 normal batch is counted as an R2 false positive",
+    "Not UAT traffic; no claim of production accuracy"
+  ]
+}

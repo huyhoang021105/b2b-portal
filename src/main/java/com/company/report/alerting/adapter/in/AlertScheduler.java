@@ -18,8 +18,8 @@ import java.util.Optional;
 /**
  * Evaluates the alert rules on a fixed delay: the data rules over the last {@code lookbackDays} built days,
  * then the freshness rules, each in its own try so a broken data rule never silences F1-F3. A day that got no
- * judgement yet (e.g. telemetry not built) is judged on a later tick; a day already judged is not re-judged
- * when it is rebuilt or backfilled (known limit, docs/alerts/metrics.md). With two replicas only one
+ * judgement yet (e.g. telemetry not built) is judged on a later tick; a corrected observation is replayed
+ * through the shared durable history store (V25). With two replicas only one
  * evaluates at a time (ShedLock {@value #LOCK_NAME}); the other skips.
  */
 public class AlertScheduler {
@@ -32,9 +32,16 @@ public class AlertScheduler {
     private final Clock clock;
     private final int lookbackDays;
     private final Duration lockAtMost;
+    private final Runnable additionalRules;
 
     public AlertScheduler(AlertEvaluationService evaluation, LockProvider locks, Clock clock, int lookbackDays,
                           Duration lockAtMost) {
+        this(evaluation,locks,clock,lookbackDays,lockAtMost,()->{});
+    }
+
+    public AlertScheduler(AlertEvaluationService evaluation,LockProvider locks,Clock clock,int lookbackDays,
+            Duration lockAtMost,Runnable additionalRules) {
+        this.additionalRules=Objects.requireNonNull(additionalRules);
         this.evaluation = Objects.requireNonNull(evaluation, "evaluation must not be null");
         this.locks = Objects.requireNonNull(locks, "locks must not be null");
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
@@ -62,6 +69,8 @@ public class AlertScheduler {
             } catch (RuntimeException ex) {
                 log.warn("alert data rules failed, freshness rules still run", ex);   // next tick retries
             }
+            try { additionalRules.run(); }
+            catch(RuntimeException ex) { log.warn("J2 alert rules failed, freshness rules still run",ex); }
             try {
                 Summary freshness = evaluation.evaluateFreshness();
                 log.info("alert freshness rules done evaluated={} fired={} resolved={}",

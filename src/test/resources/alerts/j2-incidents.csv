@@ -1,0 +1,14 @@
+id,rule,incident,requests,errors,p95,vehicles,missing,built,active,past_due
+normal_errors,R1_REQUEST_ERROR_RATE,false,200,2,100,100,0,true,false,false
+normal_latency,R2_REQUEST_P95,false,200,2,100,100,0,true,false,false
+normal_cases,C1_P1_CASE_OVERDUE,false,0,0,0,0,0,false,true,false
+normal_telemetry,T1_TELEMETRY_MISSING,false,0,0,0,100,1,true,false,false
+errors_high,R1_REQUEST_ERROR_RATE,true,200,20,100,100,0,true,false,false
+errors_boundary,R1_REQUEST_ERROR_RATE,true,100,5,100,100,0,true,false,false
+latency_high,R2_REQUEST_P95,true,200,0,900,100,0,true,false,false
+latency_02_batch,R2_REQUEST_P95,true,200,0,650,100,0,true,false,false
+p1_overdue,C1_P1_CASE_OVERDUE,true,0,0,0,0,0,false,true,true
+missing_fleet,T1_TELEMETRY_MISSING,true,0,0,0,100,30,true,false,false
+low_sample,R1_REQUEST_ERROR_RATE,false,10,10,0,0,0,false,false,false
+unbuilt_telemetry,T1_TELEMETRY_MISSING,false,0,0,0,100,100,false,false,false
+normal_02_batch,R2_REQUEST_P95,false,200,0,650,100,0,true,false,false

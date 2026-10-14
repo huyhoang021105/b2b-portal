@@ -66,7 +66,14 @@ public class AlertingConfiguration {
 
         // The lock provider is built here, not exposed as a bean: JobsConfiguration injects its own by type.
         @Bean
+        public com.company.report.alerting.application.usecase.J2AlertEvaluationService j2AlertEvaluationService(JdbcTemplate jdbc) {
+            return new com.company.report.alerting.application.usecase.J2AlertEvaluationService(new PostgresAlertStore(jdbc),
+                    new com.company.report.alerting.adapter.out.PostgresJ2AlertMetricsReader(jdbc));
+        }
+
+        @Bean
         public AlertScheduler alertScheduler(AlertEvaluationService evaluation, JdbcTemplate jdbc,
+                com.company.report.alerting.application.usecase.J2AlertEvaluationService j2,
                 @Value("${alerts.freshness.zone:Asia/Ho_Chi_Minh}") String zone,
                 @Value("${alerts.evaluation.lookback-days:7}") int lookbackDays,
                 @Value("${alerts.evaluation.lock-at-most:PT10M}") String lockAtMost) {
@@ -75,7 +82,11 @@ public class AlertingConfiguration {
                     .withLockedByValue(System.getenv().getOrDefault("HOSTNAME", UUID.randomUUID().toString()))
                     .build());
             return new AlertScheduler(evaluation, locks, Clock.system(ZoneId.of(zone)), lookbackDays,
-                    Duration.parse(lockAtMost));
+                    Duration.parse(lockAtMost), () -> {
+                        var clock=Clock.system(ZoneId.of(zone));
+                        var today=java.time.LocalDate.now(clock);
+                        j2.evaluate(today.minusDays(lookbackDays-1L),today,clock.instant());
+                    });
         }
     }
 }

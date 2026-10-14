@@ -64,8 +64,8 @@ class RequestReportHttpIntegrationTest {
         var response = read(path,token,params); assertEquals(HttpStatus.OK,response.getStatusCode(),response.getBody());
         assertEquals("no-store",response.getHeaders().getCacheControl());
         var result = json.readTree(response.getBody());
-        assertTrue(result.path("meta").get("data_as_of").isNull());
-        assertTrue(result.path("meta").get("revision").isNull());
+        assertNotNull(Instant.parse(result.path("meta").get("data_as_of").asText()));
+        assertTrue(result.path("meta").get("revision").asLong()>0);
         assertTrue(result.path("meta").get("next_cursor").isNull());
         assertNotNull(Instant.parse(result.path("meta").get("generated_at").asText()));
         return result.path("data");
@@ -160,7 +160,9 @@ class RequestReportHttpIntegrationTest {
         var liveAccess = new ReportAccessService(new PostgresScopeGrantReader(jdbc),Clock.systemUTC());
         var deadAccess = new ReportAccessService(new PostgresScopeGrantReader(dead),Clock.systemUTC());
         for (var access : List.of(liveAccess,deadAccess)) {
-            var mvc = MockMvcBuilders.standaloneSetup(new RequestReportController(service,access))
+            var mvc = MockMvcBuilders.standaloneSetup(new RequestReportController(new com.company.report.requestreport.adapter.out.PostgresRequestReportReader(
+                    dead,access,service,new com.company.report.shared.adapter.out.PostgresDatasetVersionReader(dead),
+                    new com.company.report.shared.adapter.out.NoReportCache(),json)))
                     .setControllerAdvice(new AccessExceptionHandler(),new GlobalExceptionHandler())
                     .addFilters(new ReportCallerFilter("self:7002",json)).build();
             for (String path : PATHS) {
