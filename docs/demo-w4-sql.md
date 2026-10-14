@@ -29,14 +29,14 @@ docker exec -it b2b-postgres psql -U b2b_portal -d b2b_portal
 ```
 
 ```sql
--- Panel "Tổng số xe", "Theo trạng thái", "Gán driver", "> 7 ngày", "Biến động xe", "Theo scope con"
+-- Panel "Tổng số xe", "Xe theo trạng thái", "Xe đã có / chưa có tài xế", "... quá 7 ngày", "Xe tăng / giảm", "Chi tiết theo đơn vị con"
 SELECT scope_path, total_vehicles, operational_count, maintenance_count, retired_count,
        assigned_count, unassigned_count, unassigned_over_7d, added_1d, removed_1d, added_7d, removed_7d
 FROM rpt.fleet_daily_rollup
 WHERE snapshot_date = DATE '2026-09-22' AND scope_path <@ 'vn.xanh_ha_noi'
 ORDER BY scope_path;
 
--- Panel "Đối chiếu J1–J2": phải ra 0 dòng (decision 006 §5.1)
+-- Panel "Đối chiếu số xe: báo cáo đội xe và dữ liệu thiết bị": phải ra 0 dòng (decision 006 §5.1)
 SELECT f.scope_path, f.total_vehicles, t.vehicles_total
 FROM rpt.fleet_daily_rollup f
 LEFT JOIN rpt.telemetry_daily_rollup t USING (snapshot_date, scope_path)
@@ -73,7 +73,7 @@ WHERE r.snapshot_date = DATE '2026-09-22';
    ```
    Cần `JOBS_REPLAY_ENABLED=true` và `BACKFILL_TOKEN` đặt cho service `app` (xem README mục Deploy).
 3. **Xe xoá giữa kỳ / tạo lại (T10):** chạy test `VehicleRecreateIntegrationTest` và giải thích các ca R1–R6 của
-   decision 009. Trên dashboard, chọn một ngày có `removed_1d > 0` trong bảng *Theo scope con* để chỉ minh hoạ.
+   decision 009. Trên dashboard, chọn một ngày có cột "Bớt so với hôm trước" > 0 trong bảng *Chi tiết theo đơn vị con* để chỉ minh hoạ.
 4. **Cascade (C1):** nói theo test `lateEventNeedsCascadeToLastDay`: chỉ chạy lại D thì D+1 sai, chạy lại D..L
    thì khớp lần build sạch.
 
