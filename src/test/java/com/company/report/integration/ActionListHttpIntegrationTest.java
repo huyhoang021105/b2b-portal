@@ -50,6 +50,7 @@ class ActionListHttpIntegrationTest {
     @Autowired private ObjectMapper json;
     @BeforeEach void fixture() {
         jdbc.execute("TRUNCATE ops.error_case CASCADE");
+        jdbc.update("DELETE FROM ops.dataset_revision WHERE dataset=?",ActionListDataset.NAME);
         jdbc.update("UPDATE authz.user_role_assignment SET active=true,revoked_at=NULL WHERE user_account_id=7005");
         new ResourceDatabasePopulator(new ClassPathResource("actionlist/scoped-cases.sql")).execute(jdbc.getDataSource());
     }
@@ -63,7 +64,8 @@ class ActionListHttpIntegrationTest {
     private JsonNode ok(String token,Map<String,String> params) throws Exception {
         var response=read(token,params);assertEquals(HttpStatus.OK,response.getStatusCode(),response.getBody());
         assertEquals("no-store",response.getHeaders().getCacheControl());var result=json.readTree(response.getBody());
-        for(String field:List.of("data_as_of","revision","dataset_version")) assertTrue(result.path("meta").get(field).isNull());
+        assertTrue(result.path("meta").get("data_as_of").isNull());
+        for(String field:List.of("revision","dataset_version")) assertEquals(0,result.path("meta").get(field).asLong());
         assertNotNull(Instant.parse(result.path("meta").get("read_transaction_started_at").asText()));
         assertNotNull(Instant.parse(result.path("meta").get("generated_at").asText()));return result;
     }
@@ -177,11 +179,15 @@ class ActionListHttpIntegrationTest {
         var workers=Executors.newSingleThreadExecutor();
         try {
             var result=workers.submit(()->reader.read(7005,ScopePath.parse(NODE),new ActionListFilters(null,null,null,null,null),null,200));
-            assertTrue(pinned.await(10,TimeUnit.SECONDS));jdbc.update("UPDATE ops.error_case SET assignee_user_id='changed' WHERE id='case-a'");
+            assertTrue(pinned.await(10,TimeUnit.SECONDS));
+            var tx=new org.springframework.transaction.support.TransactionTemplate(new org.springframework.jdbc.datasource.DataSourceTransactionManager(jdbc.getDataSource()));
+            tx.executeWithoutResult(status->{jdbc.update("UPDATE ops.error_case SET assignee_user_id='changed' WHERE id='case-a'");
             jdbc.update("DELETE FROM ops.error_case WHERE id='case-b'");
             jdbc.update("UPDATE authz.user_role_assignment SET active=false,revoked_at=clock_timestamp() WHERE user_account_id=7005");
+            new com.company.report.shared.adapter.out.PostgresDatasetRevisionWriter(jdbc).bump(ActionListDataset.NAME,ActionListDataset.PARTITION);});
             changed.countDown();var read=result.get(10,TimeUnit.SECONDS);assertEquals(6,read.items().size());
-            assertEquals("alice",read.items().get(0).getAssigneeUserId());
+            assertEquals("alice",read.items().get(0).getAssigneeUserId());assertEquals(0,read.version().revision());
+            assertEquals(1,reader.read(7036,ScopePath.parse(NODE),new ActionListFilters(null,null,null,null,null),null,200).version().revision());
             assertEquals(HttpStatus.FORBIDDEN,read("tree",Map.of()).getStatusCode());
         } finally {changed.countDown();workers.shutdownNow();}
     }

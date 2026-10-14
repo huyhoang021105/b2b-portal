@@ -126,7 +126,7 @@ class ActionListCsvExportIntegrationTest {
             assertEquals(expected.stream().map(ErrorCase::getId).toList(),list.subList(0,200));
             var meta = manifest(r); assertEquals(450,meta.get("row_count").asInt()); assertEquals(NODE,meta.get("scope_path").asText());
             assertEquals(sort.name(),meta.path("filters").path("sort").asText());
-            assertTrue(meta.get("data_as_of").isNull()); assertTrue(meta.get("dataset_version").isNull());
+            assertTrue(meta.get("data_as_of").isNull()); assertEquals(0,meta.get("dataset_version").asLong());
             assertNotNull(Instant.parse(meta.get("read_transaction_started_at").asText()));
         }
     }

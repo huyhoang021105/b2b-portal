@@ -3,6 +3,16 @@ package com.company.report.errorcase.adapter.out;
 import com.company.report.errorcase.application.port.ErrorCaseCommandRepository;
 import com.company.report.errorcase.domain.*;
 import com.fasterxml.jackson.databind.*;
+import com.company.report.access.application.usecase.PermissionChecker;
+import com.company.report.access.application.usecase.ReportAccessService;
+import com.company.report.access.domain.PermissionDeniedException;
+import com.company.report.shared.ScopePath;
+import com.company.report.shared.adapter.out.PostgresDatasetRevisionWriter;
+import com.company.report.shared.adapter.out.ReportQueryTimeout;
+import com.company.report.shared.application.OperationsUnavailableException;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.transaction.TransactionException;
+import java.util.function.Consumer;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -20,32 +30,62 @@ public class PostgresErrorCaseCommands implements ErrorCaseCommandRepository {
     private final JdbcTemplate jdbc;
     private final TransactionTemplate tx;
     private final ObjectMapper json;
+    private final ReportAccessService access;
+    private final PermissionChecker permissions;
+    private final PostgresDatasetRevisionWriter revisions;
     public PostgresErrorCaseCommands(JdbcTemplate jdbc, PlatformTransactionManager manager, ObjectMapper json) {
+        this(jdbc, manager, json, null, null);
+    }
+    public PostgresErrorCaseCommands(JdbcTemplate jdbc, PlatformTransactionManager manager, ObjectMapper json,
+            ReportAccessService access, PermissionChecker permissions) {
+        this.access = access; this.permissions = permissions;
+        this.revisions = new PostgresDatasetRevisionWriter(jdbc);
         this.jdbc = jdbc; this.tx = new TransactionTemplate(manager); this.json = json.copy().disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
                 .setPropertyNamingStrategy(PropertyNamingStrategies.LOWER_CAMEL_CASE);
         this.tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.tx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
     }
     @Override public ErrorCase update(String id, ErrorCaseChange change, Instant now) {
+        return update(id, change, now, null);
+    }
+    @Override public ErrorCase updateAuthorized(String id, ErrorCaseChange change, Instant now, long caller, ScopePath scope) {
+        if (access == null || permissions == null) throw new OperationsUnavailableException();
+        try {
+            return ReportQueryTimeout.run(() -> update(id, change, now, before -> {
+                ScopePath tenant = before.getTenantPath() == null ? null : ScopePath.parse(before.getTenantPath());
+                if (tenant == null || !access.filterFor(caller, scope).covers(tenant)) throw new PermissionDeniedException();
+                permissions.require(caller, PermissionChecker.ERROR_CASE_WRITE, tenant);
+            }));
+        } catch (DataAccessResourceFailureException | TransactionException ex) {
+            throw new OperationsUnavailableException("action list write database unavailable, retry later");
+        }
+    }
+    private ErrorCase update(String id, ErrorCaseChange change, Instant now, Consumer<ErrorCase> authorize) {
         String hash = hash(encode(Arrays.asList(id, change.status(), change.assigneeSpecified(), change.assignee(),
                 change.noteSpecified(), change.note(), change.actor())));
         return tx.execute(status -> {
+            if (authorize != null) jdbc.execute("SET LOCAL statement_timeout = '5s'");
             lock("command:" + change.requestId());
+            // Recheck current case and grants even for an idempotent retry. Never return a saved result before authorization.
+            ErrorCase locked = authorize == null ? null : lockCase(id);
+            if (authorize != null) authorize.accept(locked);
             var prior = jdbc.queryForList("SELECT command_hash, result_state::text FROM ops.error_case_command WHERE request_id = ?", change.requestId());
             if (!prior.isEmpty()) {
                 if (!hash.equals(prior.get(0).get("command_hash"))) throw new CaseConflictException("request ID was used with another command");
-                return restore((String) prior.get(0).get("result_state"));
+                var result = restore((String) prior.get(0).get("result_state"));
+                if (authorize != null) authorize.accept(result);
+                return result;
             }
-            var rows = jdbc.query("SELECT " + COLUMNS + " FROM ops.error_case WHERE id = ? FOR UPDATE",
-                    PostgresErrorCaseRepositoryAdapter.ROW_MAPPER, id);
-            if (rows.isEmpty()) throw new CaseNotFoundException();
-            ErrorCase before = rows.get(0), after = before.apply(change, now);
+            ErrorCase before = locked == null ? lockCase(id) : locked, after = before.apply(change, now);
             String result = encode(after);
-            if (!encode(before).equals(result)) {
+            boolean changed = !encode(before).equals(result);
+            if (changed) {
                 save(after, null);
                 audit(before, after, change.requestId(), "COMMAND", change.actor(), change.traceId(), hash);
             }
             jdbc.update("INSERT INTO ops.error_case_command(request_id, case_id, command_hash, result_state) VALUES (?, ?, ?, ?::jsonb)",
                     change.requestId(), id, hash, result);
+            if (changed) revisions.bump(ActionListDataset.NAME, ActionListDataset.PARTITION);
             return after;
         });
     }
@@ -78,8 +118,15 @@ public class PostgresErrorCaseCommands implements ErrorCaseCommandRepository {
             boolean repairing = jdbc.queryForObject("SELECT count(*) FROM ops.error_case_audit WHERE kind='EVENT' AND request_id=?",
                     Integer.class, event.eventId()) > 0;
             audit(before, after, event.eventId(), repairing ? "REPAIR" : "EVENT", "error-consumer", null, hash(event.eventId().toString()));
+            revisions.bump(ActionListDataset.NAME, ActionListDataset.PARTITION);
             return true;
         }));
+    }
+    private ErrorCase lockCase(String id) {
+        var rows = jdbc.query("SELECT " + COLUMNS + " FROM ops.error_case WHERE id = ? FOR UPDATE",
+                PostgresErrorCaseRepositoryAdapter.ROW_MAPPER, id);
+        if (rows.isEmpty()) throw new CaseNotFoundException();
+        return rows.get(0);
     }
     private void lock(String key) { jdbc.queryForObject("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", Object.class, key); }
     private void save(ErrorCase c, ErrorOccurrence event) {

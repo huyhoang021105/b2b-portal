@@ -37,7 +37,8 @@ public class ActionListController {
     public record Response(List<ErrorCaseResponse> data, Meta meta) {
         static Response from(ActionListReadResult read) {
             return new Response(read.items().stream().map(ErrorCaseResponse::fromDomain).toList(),
-                    new Meta(null, Instant.now(), null, read.nextCursor(), read.readTransactionStartedAt(), null));
+                    new Meta(read.version().committedAt(), Instant.now(), read.version().revision(), read.nextCursor(),
+                            read.readTransactionStartedAt(), read.version().revision()));
         }
     }
     @JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)

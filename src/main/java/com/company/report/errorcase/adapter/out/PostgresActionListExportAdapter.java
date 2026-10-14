@@ -1,5 +1,6 @@
 package com.company.report.errorcase.adapter.out;
 
+import com.company.report.shared.adapter.out.PostgresDatasetVersionReader;
 import com.company.report.access.application.usecase.ReportAccessService;
 import com.company.report.errorcase.application.port.ActionListExportPort;
 import com.company.report.errorcase.application.port.ActionListQueryPort;
@@ -50,6 +51,8 @@ public class PostgresActionListExportAdapter implements ActionListExportPort {
                 var query = new ActionListQuery(scope, filters.statuses(), filters.severity(),
                         filters.assignee(), filters.component(), filters.sort());
                 var readAt = Objects.requireNonNull(jdbc.queryForObject("SELECT transaction_timestamp()", Timestamp.class)).toInstant();
+                var version = new PostgresDatasetVersionReader(jdbc)
+                        .current(ActionListDataset.NAME, ActionListDataset.PARTITION, ActionListDataset.PARTITION);
                 var rows = new ArrayList<ErrorCase>();
                 ActionListPosition after = null;
                 while (true) {
@@ -63,7 +66,7 @@ public class PostgresActionListExportAdapter implements ActionListExportPort {
                     after = query.sort().position(page.get(page.size() - 1));
                 }
                 statementBudget(started);
-                return new ActionListExport(rows, query, readAt);
+                return new ActionListExport(rows, query, readAt, version.revision(), version.committedAt());
             })));
         } catch (TransactionTimedOutException ex) {
             throw new QueryTimeoutException("CSV export timed out", ex);

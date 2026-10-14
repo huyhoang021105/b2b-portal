@@ -58,7 +58,8 @@ public class ActionListCsvController {
         node.put("schema_version", 1).put("scope_path", batch.query().scope().path().toString());
         node.put("include_descendants", batch.query().scope().includeDescendants()).put("row_count", batch.rows().size());
         node.put("read_transaction_started_at", batch.readTransactionStartedAt().toString());
-        node.putNull("data_as_of").putNull("dataset_version");
+        node.put("data_as_of", batch.dataAsOf() == null ? null : batch.dataAsOf().toString());
+        node.put("revision", batch.revision()).put("dataset_version", batch.revision());
         var filters = node.putObject("filters");
         batch.query().statuses().stream().map(Enum::name).sorted().forEach(filters.putArray("status")::add);
         filters.put("severity", batch.query().severity() == null ? null : batch.query().severity().name());
