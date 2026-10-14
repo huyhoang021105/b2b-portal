@@ -1,6 +1,6 @@
 # Demo J2 bằng Grafana — stack riêng
 
-Ba dashboard dùng biến `day` (ngày nghiệp vụ +07) và `scope` (ltree). Fleet/Telemetry lấy đúng D/scope; trend D−29..D, đặt time picker tương ứng để thấy ngày lịch sử. Operations request lấy ngày +07 và các tenant con; percentile tính trực tiếp từ request gốc. Error Case là trạng thái hiện tại của scope, không phải lịch sử as-of ngày chọn. Thiếu mẫu giữ NULL; `reporting_rate` 0–1 dùng percentunit, SoH 0–100 dùng percent.
+Fleet dùng `day` và `scope`. Hai dashboard J2 dùng time picker (+07), `scope` và `compare_scope`; chọn khoảng chứa D để diễn tập. Telemetry tổng quan lấy ngày mới nhất trong khoảng; request lọc chính xác thời điểm, percentile tính từ request gốc. Error Case là trạng thái hiện tại, lọc lần xuất hiện cuối trong khoảng chọn. Thiếu mẫu giữ NULL; `reporting_rate` 0–1 dùng percentunit, SoH 0–100 dùng percent. Chi tiết: `docs/w5-j2-grafana-time-scope.md`.
 
 ## Chuẩn bị và diễn tập
 
@@ -24,7 +24,7 @@ Hai API đọc yêu cầu bearer token và `scope_path`. Mapping trên dùng use
 
 ```bash
 python3 bench/demo_w4.py --url http://127.0.0.1:APP_PORT --run-id demo-20261008 --phase baseline > /tmp/w4-baseline.json
-# Mở Telemetry dashboard, chọn day từ JSON và scope vn.xanh_ha_noi.cau_giay; lưu ảnh/SQL trước.
+# Mở Telemetry, chọn Absolute time range chứa D trong JSON và scope vn.xanh_ha_noi.cau_giay; lưu ảnh/SQL trước.
 python3 bench/demo_w4.py --url http://127.0.0.1:APP_PORT --run-id demo-20261008 --phase correction > /tmp/w4-correction.json
 python3 bench/demo_w4.py --url http://127.0.0.1:APP_PORT --run-id demo-20261008 --phase replay > /tmp/w4-replay.json
 python3 bench/demo_w4.py --url http://127.0.0.1:APP_PORT --run-id demo-20261008 --phase lifecycle > /tmp/w4-lifecycle.json
