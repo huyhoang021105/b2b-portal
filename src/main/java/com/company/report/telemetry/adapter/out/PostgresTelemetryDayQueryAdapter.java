@@ -16,14 +16,30 @@ import java.util.UUID;
 
 public class PostgresTelemetryDayQueryAdapter implements TelemetryDayQueryPort {
     private final NamedParameterJdbcTemplate jdbc;
+    private final java.util.function.Predicate<java.time.LocalDate> materialized;
 
     public PostgresTelemetryDayQueryAdapter(JdbcTemplate source, int timeoutSeconds) {
+        this(source,timeoutSeconds,day->false);
+    }
+    public PostgresTelemetryDayQueryAdapter(JdbcTemplate source,int timeoutSeconds,
+            java.util.function.Predicate<java.time.LocalDate> materialized) {
+        this.materialized=materialized;
         if (timeoutSeconds < 1) throw new IllegalArgumentException("timeout must be positive");
         jdbc = ReportQueryTimeout.jdbc(source, timeoutSeconds);
     }
 
-    private static String selected(TelemetryDayQuery query) {
+    private String selected(TelemetryDayQuery query) {
         String operator = query.scope().includeDescendants() ? "<@" : "=";
+        if(materialized.test(query.day())) {
+            return "WITH visible AS (SELECT *,telemetry_owner "+operator+" CAST(:scope AS ltree) allowed "
+                +"FROM rpt.mv_telemetry_vehicle WHERE snapshot_date=CAST(:day AS date) AND owning_tenant_path "+operator+" CAST(:scope AS ltree)), "
+                +"selected AS (SELECT vehicle_id,owning_tenant_path,vin,license_plate,"
+                +"CASE WHEN allowed THEN telemetry_id END telemetry_id,CASE WHEN allowed THEN revision END revision,"
+                +"CASE WHEN allowed THEN coalesce(data_status,'MISSING') ELSE 'MISSING' END data_status,"
+                +java.util.stream.Stream.of("odo_end_km","soh_pct_last","cell_temp_max_c","silent_hours","job_run_id")
+                    .map(c->"CASE WHEN allowed THEN "+c+" END "+c).collect(java.util.stream.Collectors.joining(","))
+                +" FROM visible) ";
+        }
         return """
                 WITH latest AS (
                     SELECT DISTINCT ON (vehicle_id) vehicle_id, owning_tenant_path, revision, data_status,

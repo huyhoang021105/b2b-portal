@@ -95,7 +95,7 @@ public class BeanConfiguration {
                 .<JobRunRecorder>map(PostgresJobRunRecorder::new)
                 .orElseGet(InMemoryJobRunRecorder::new);
         return new DatasetChangeNotifyingRecorder(recorder, dispatcher::datasetChanged,
-                Set.of(JobNames.FLEET_DAILY_ROLLUP));
+                Set.of(JobNames.FLEET_DAILY_ROLLUP,JobNames.FLEET_VEHICLE_SNAPSHOT,BuildTelemetryDailySnapshotService.JOB_NAME));
     }
 
     // --- Telemetry Context (J2) ---
