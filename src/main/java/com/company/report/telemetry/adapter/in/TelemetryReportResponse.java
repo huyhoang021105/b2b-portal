@@ -16,11 +16,12 @@ public record TelemetryReportResponse<T>(T data, Meta meta) {
                 "telemetry_daily_snapshot", read.telemetryVersion().token()),
                 read.fleetVersion().rebuilding() || read.telemetryVersion().rebuilding(),
                 Map.of("fleet_vehicle_snapshot", read.fleetVersion().revision(),
-                        "telemetry_daily_snapshot", read.telemetryVersion().revision())));
+                        "telemetry_daily_snapshot", read.telemetryVersion().revision()),
+                read.projectionVersion()==null?"raw":"mv_telemetry_vehicle"));
     }
     @JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
     public record Meta(Instant dataAsOf, Instant generatedAt, Long revision, String nextCursor,
-            Instant readTransactionStartedAt, Map<String,String> sourceVersions, boolean rebuilding, Map<String,Long> sourceRevisions) { }
+            Instant readTransactionStartedAt, Map<String,String> sourceVersions, boolean rebuilding, Map<String,Long> sourceRevisions,String projection) { }
     @JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
     public record Daily(LocalDate date, String scopePath, long vehiclesTotal, long vehiclesReporting,
             long vehiclesSilent, long vehiclesMissing, BigDecimal reportingRate, Double avgSohPct,

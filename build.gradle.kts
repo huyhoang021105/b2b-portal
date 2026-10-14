@@ -122,3 +122,12 @@ tasks.withType<Test> {
         .withPropertyName("groundTruthFiles")
         .withPathSensitivity(PathSensitivity.RELATIVE)
 }
+
+// Opt-in measurement: own containers, real HTTP, ingest, Redis outage/recovery.
+tasks.register<JavaExec>("benchmarkJ2Week5") {
+    dependsOn(tasks.named("testClasses"), tasks.named("bootJar"))
+    classpath = sourceSets["test"].runtimeClasspath
+    mainClass.set("com.company.report.bench.J2Week5Benchmark")
+    environment("DOCKER_API_VERSION", "1.44")
+    systemProperty("docker.client.api.version", "1.44")
+}

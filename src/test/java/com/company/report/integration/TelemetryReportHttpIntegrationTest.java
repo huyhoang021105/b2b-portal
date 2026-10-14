@@ -234,14 +234,14 @@ class TelemetryReportHttpIntegrationTest {
         var config=new TelemetryReportConfiguration();
         var access=new ReportAccessService(new PostgresScopeGrantReader(jdbc),Clock.systemUTC());
         var versions=new PostgresDatasetVersionReader(jdbc);
-        var mvc=MockMvcBuilders.standaloneSetup(new TelemetryReportController(config.telemetryReportReader(Optional.of(dead),access,versions,new com.company.report.shared.adapter.out.NoReportCache(),json)))
+        var mvc=MockMvcBuilders.standaloneSetup(new TelemetryReportController(config.telemetryReportReader(Optional.of(dead),access,versions,new com.company.report.shared.adapter.out.NoReportCache(),json,false)))
                 .setControllerAdvice(new AccessExceptionHandler(),new GlobalExceptionHandler()).addFilters(new ReportCallerFilter("self:7002",json)).build();
         for(String path:PATHS) {
             var result=mvc.perform(get(path).header("Authorization","Bearer self").param("scope_path",NODE).param("date",DAY.toString()))
                     .andExpect(status().isServiceUnavailable()).andReturn();
             for(String secret:List.of("outage-user","outage-secret","jdbc:","SELECT")) assertFalse(result.getResponse().getContentAsString().contains(secret));
         }
-        var empty=config.telemetryReportReader(Optional.empty(),access,versions,new com.company.report.shared.adapter.out.NoReportCache(),json);
+        var empty=config.telemetryReportReader(Optional.empty(),access,versions,new com.company.report.shared.adapter.out.NoReportCache(),json,false);
         assertThrows(OperationsUnavailableException.class,()->empty.daily(7002,ScopePath.parse(NODE),DAY));
         assertThrows(OperationsUnavailableException.class,()->empty.vehicles(7002,ScopePath.parse(NODE),DAY,TelemetryStatus.MISSING,null,50));
     }

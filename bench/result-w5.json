@@ -236,5 +236,11 @@
     "warmup_s": 5.0,
     "measure_s": 30.0,
     "timeout_s": 10
+  },
+  "j2_evidence": {
+    "benchmark": "bench/result-w5-j2.json",
+    "alert_replay": "bench/result-alert-w5-j2.json",
+    "reproduce": "TESTCONTAINERS_RYUK_DISABLED=true W4_TEST_NETWORK=<isolated-network> ./gradlew benchmarkJ2Week5 --no-daemon",
+    "acceptance": "docs/w5-j2-expected-handoff.md"
   }
 }

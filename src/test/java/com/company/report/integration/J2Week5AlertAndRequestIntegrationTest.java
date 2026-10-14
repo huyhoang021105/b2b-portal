@@ -102,6 +102,39 @@ class J2Week5AlertAndRequestIntegrationTest {
                     .allMatch(d->d.action()==Decision.Action.ALREADY_SEEN));
         } finally {jdbc.update("DELETE FROM ops.error_case WHERE id='j2-overdue'");}
     }
+    @Test void productionTelemetryRuleFiresAndCorrectedDayResolves() {
+        LocalDate from=LocalDate.parse("2026-10-09"),to=from.plusDays(1);
+        var tx=new TransactionTemplate(new DataSourceTransactionManager(jdbc.getDataSource()));
+        try {
+            tx.executeWithoutResult(status->{
+                jdbc.update("""
+                    INSERT INTO rpt.vehicle_daily_snapshot(snapshot_date,vehicle_id,country_code,owning_tenant_path,owning_tenant_id,
+                        vin,status,has_active_driver,unassigned_days,is_new,status_changed)
+                    SELECT day::date,9100000000+g,'vn','vn.xanh_ha_noi',2,'T1-'||g,'OPERATIONAL',false,0,false,false
+                    FROM generate_series(?::date,?::date,'1 day') day CROSS JOIN generate_series(1,100) g
+                    """,from,to);
+                var writer=new PostgresDatasetRevisionWriter(jdbc);
+                for(LocalDate day=from;!day.isAfter(to);day=day.plusDays(1)) {
+                    writer.bump("fleet_vehicle_snapshot",day);writer.bump("telemetry_daily_snapshot",day);
+                }
+            });
+            var service=new J2AlertEvaluationService(new PostgresAlertStore(jdbc),new PostgresJ2AlertMetricsReader(jdbc));
+            service.evaluate(from,to,TO);
+            assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM ops.alert WHERE rule_id='T1_TELEMETRY_MISSING' AND status='OPEN'",Integer.class));
+            tx.executeWithoutResult(status->{
+                jdbc.update("""
+                    INSERT INTO rpt.telemetry_daily_snapshot(snapshot_date,vehicle_id,revision,owning_tenant_path,data_status,soh_pct_last)
+                    SELECT ?,9100000000+g,1,'vn.xanh_ha_noi','COMPLETE',90 FROM generate_series(1,100) g
+                    """,to);
+                new PostgresDatasetRevisionWriter(jdbc).bump("telemetry_daily_snapshot",to);
+            });
+            service.evaluate(from,to,TO);
+            assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM ops.alert WHERE rule_id='T1_TELEMETRY_MISSING' AND status='OPEN'",Integer.class));
+        } finally {
+            jdbc.update("DELETE FROM rpt.telemetry_daily_snapshot WHERE vehicle_id BETWEEN 9100000001 AND 9100000100");
+            jdbc.update("DELETE FROM rpt.vehicle_daily_snapshot WHERE vin LIKE 'T1-%'");
+        }
+    }
     @Test void labelledReplayMeasuresAllRulesUsingProductionStoreAndEvaluator() throws Exception {
         var perRule=new LinkedHashMap<String,Object>();int tp=0,fp=0,fn=0;double delay=0;
         var lines=new String(getClass().getResourceAsStream("/alerts/j2-incidents.csv").readAllBytes(),java.nio.charset.StandardCharsets.UTF_8).lines().skip(1).toList();
@@ -118,7 +151,7 @@ class J2Week5AlertAndRequestIntegrationTest {
             var samples=new ArrayList<Sample>();
             for(int i=0;i<rule.policy().consecutive();i++)samples.add(new Sample(rule,"fixture:"+a[0],FROM.plus(step.multipliedBy(i+1)),signal,a[0]));
             var svc=new J2AlertEvaluationService(new PostgresAlertStore(jdbc),(f,t,now)->samples);
-            var decisions=svc.evaluate(LocalDate.parse("2026-10-11"),LocalDate.parse("2026-10-12"),TO);
+            var decisions=svc.evaluate(LocalDate.parse("2026-10-11"),LocalDate.parse("2026-10-12"),FROM.plus(Duration.ofDays(3)));
             boolean detected=decisions.stream().anyMatch(d->d.action()==Decision.Action.FIRE);
             if(truth&&detected){tp++;delay+=step.toSeconds()*rule.policy().consecutive();}else if(!truth&&detected)fp++;else if(truth)fn++;
             @SuppressWarnings("unchecked") var counters=(Map<String,Integer>)perRule.computeIfAbsent(rule.name(),r->new LinkedHashMap<>(Map.of("tp",0,"fp",0,"fn",0)));
@@ -126,7 +159,7 @@ class J2Week5AlertAndRequestIntegrationTest {
             String field=truth?(detected?"tp":"fn"):(detected?"fp":null);if(field!=null)counters.put(field,counters.get(field)+1);
             if(!a[0].equals("normal_02_batch")) assertEquals(truth,detected,a[0]);
             assertTrue(new J2AlertEvaluationService(new PostgresAlertStore(jdbc),(f,t,now)->samples)
-                    .evaluate(LocalDate.parse("2026-10-11"),LocalDate.parse("2026-10-12"),TO).stream().allMatch(d->d.action()==Decision.Action.ALREADY_SEEN || d.action()==Decision.Action.NONE));
+                    .evaluate(LocalDate.parse("2026-10-11"),LocalDate.parse("2026-10-12"),FROM.plus(Duration.ofDays(3))).stream().allMatch(d->d.action()==Decision.Action.ALREADY_SEEN || d.action()==Decision.Action.NONE));
         }
         for(var entry:perRule.entrySet()) {
             @SuppressWarnings("unchecked") var counts=(Map<String,Integer>)entry.getValue();

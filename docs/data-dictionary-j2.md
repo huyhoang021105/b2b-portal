@@ -154,3 +154,29 @@ Tài liệu hợp đồng kỹ thuật định nghĩa 100% các bảng và cột
 | `tenant_path` | ltree | YES | GIST index | Scope phân quyền của bản tin |
 | `payload` | JSONB | NO | | Nội dung chi tiết của sự kiện |
 | `created_at` | TIMESTAMPTZ | NO | DEFAULT now() | Thời điểm ghi nhận vào hệ thống |
+
+## Tuần 5: Parquet Telemetry
+
+Hai export dưới đây đọc projection API từ snapshot REPEATABLE READ có grant và source ledger. Dataset ID không có nghĩa dump mọi revision/row của bảng cùng tên. Chỉ operator giữ DB credential chạy CLI, với caller có grant hiện hành; scope/mode được ghi trong manifest. Xem `docs/w5-j2-telemetry-projection-export.md`.
+
+| Dataset | Grain | Quy tắc |
+|---|---|---|
+| telemetry_daily_snapshot | snapshot_date + vehicle_id | Mỗi Fleet vehicle trong scope; latest revision chọn toàn cục, sau đó kiểm tra scope Telemetry; không có dữ liệu nhìn thấy thì MISSING/metric NULL |
+| telemetry_daily_rollup | snapshot_date + scope_path + include_descendants | Một row tổng hợp đúng scope/mode; không cộng lại rollup các ancestor |
+
+| Cột snapshot | Parquet type | Unit / NULL |
+|---|---|---|
+| snapshot_date | DATE | Ngày đo theo +07 |
+| vehicle_id | BIGINT | ID 64-bit; sort tăng dần |
+| owning_tenant_path | VARCHAR | Scope Fleet |
+| telemetry_revision | INTEGER | Revision metric latest; NULL khi không nhìn thấy snapshot |
+| data_status | VARCHAR | COMPLETE/PARTIAL/MISSING/NO_DATA; giữ nguyên semantics API |
+| odo_end_km | DOUBLE | km; NULL là chưa đo, không phải 0 |
+| soh_pct_last | DOUBLE | % SoH; NULL là chưa đo |
+| cell_temp_max_c | DOUBLE | °C; NULL là chưa đo |
+| silent_hours | DOUBLE | Giờ theo snapshot nguồn; NULL khi không có metric |
+| job_run_id | VARCHAR | UUID Telemetry build; NULL nếu không nhìn thấy nguồn |
+
+Rollup có `snapshot_date: DATE`, `scope_path: VARCHAR`; `vehicles_total/reporting/silent/missing`, `vehicles_soh_below_80`, `vehicles_temp_alert` đều BIGINT (xe); `reporting_rate` DECIMAL(9,4) là tỷ lệ 0..1, NULL khi fleet rỗng; `avg_soh_pct` DOUBLE (%) và NULL nếu không có mẫu. Reporting đếm row snapshot nhìn thấy kể cả trạng thái MISSING, silent đếm Fleet vehicle không có snapshot nhìn thấy; hai khái niệm khác nhau.
+
+Manifest: `date`, `dataset`, `scope`, `include_descendants`, `rows`, `revision`, `data_as_of`, `source_revisions`, `job_run_ids`, `columns`, `file`, `sha256`. Revision export = tổng Fleet vehicle + Telemetry snapshot counter, watermark = max committed_at nguồn đã commit; không dùng generated_at hoặc giờ xuất thay watermark. Lineage gồm build ID nguồn Fleet/Telemetry nhìn thấy trong scope, không chứa revision/job ID của Telemetry bị che. DOUBLE giữ representation của API, không cam kết số thập phân chính xác tùy ý. File không chứa credential hoặc payload request/người dùng.

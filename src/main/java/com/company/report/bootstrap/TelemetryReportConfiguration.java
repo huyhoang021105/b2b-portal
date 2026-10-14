@@ -12,16 +12,25 @@ import com.company.report.telemetry.application.port.TelemetryReportReadPort;
 import com.company.report.telemetry.application.usecase.TelemetryDayService;
 import com.company.report.telemetry.domain.*;
 import org.springframework.context.annotation.*;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import java.time.LocalDate;
 import java.util.*;
 
 @Configuration
 public class TelemetryReportConfiguration {
+    @Bean @ConditionalOnProperty(name="reports.telemetry.materialized",havingValue="true")
+    public TelemetryViewRefresher telemetryViewRefresher(JdbcTemplate jdbc) { return new TelemetryViewRefresher(jdbc); }
     @Bean public TelemetryReportReadPort telemetryReportReader(Optional<JdbcTemplate> jdbc,
-            ReportAccessService access, DatasetVersionReader versions, ReportCache cache, ObjectMapper json) {
-        return jdbc.<TelemetryReportReadPort>map(db -> new PostgresTelemetryReportReader(db, access, versions,
-                new TelemetryDayService(new PostgresTelemetryDayQueryAdapter(db, ReportApiConfiguration.QUERY_TIMEOUT_SECONDS)), cache, json))
+            ReportAccessService access, DatasetVersionReader versions, ReportCache cache, ObjectMapper json,
+            @Value("${reports.telemetry.materialized:false}") boolean materialized) {
+        return jdbc.<TelemetryReportReadPort>map(db -> {
+            var view=new TelemetryViewRefresher(db);
+            return new PostgresTelemetryReportReader(db,access,versions,
+                new TelemetryDayService(new PostgresTelemetryDayQueryAdapter(db,ReportApiConfiguration.QUERY_TIMEOUT_SECONDS,
+                    day->materialized && view.current(day)!=null)),cache,json,day->materialized?view.current(day):null);
+        })
                 .orElseGet(() -> new TelemetryReportReadPort() {
                     public TelemetryReadResult<TelemetryDayMetric> daily(long caller, ScopePath scope, LocalDate day) {
                         throw new OperationsUnavailableException("telemetry reports require PostgreSQL");

@@ -163,3 +163,9 @@ Nếu trễ, dừng mở rộng Strong và panel mới; ưu tiên các mốc Exp
 Nộp: report test/CI gắn commit; contract/dictionary; bốn runbook; fixture và số đo alert; `bench/result-w5.json` cùng lệnh/artifact; CSV/Parquet mẫu nhỏ hoặc checksum/count ngoài Git; hướng dẫn Grafana/API/SQL và giới hạn chưa đạt. File benchmark tuần 4 chỉ được format ở MR kế hoạch, không tái diễn giải thành run tuần 5.
 
 Demo 10 phút: API và scope/cursor (2 phút), cache/invalidation/Redis fallback (2 phút), bốn alert/runbook và recall (2 phút), CSV/Parquet/SQL (2 phút), A/B/C khi ingest và regression (2 phút). Chạy load/outage dài trước trên stack riêng, trình artifact và lệnh tái lập trong demo.
+
+## 9. Cập nhật triển khai J2 ngày 14/10
+
+Các MR trước đã đưa API, scope, PATCH/audit/idempotency, CSV, Telemetry revision/cache vào develop. Hai MR cuối bổ sung Request ledger/cache, bốn rule/runbook/replay chất lượng, Telemetry MV, Parquet và benchmark HTTP khi ingest. Người dùng cho phép đúng hai MR còn lại với diff không giới hạn, rồi yêu cầu nhánh thứ hai nối từ MR 107; quy tắc chia MR 400 dòng ở lịch baseline phía trên được thay bằng chỉ dẫn này cho hai MR cuối.
+
+Bảng W5-01–W5-11, artifact, lệnh demo, điều kiện nghiệm thu và phần chưa đạt Strong ở `docs/w5-j2-expected-handoff.md`. Kết quả J1 giữ riêng; không nhận phần J1 đã merge làm bằng chứng benchmark/alert của J2. Hai MR cần review/CI và merge theo thứ tự; triển khai/cron/backfill UAT vẫn thuộc bước phối hợp DevOps sau nghiệm thu.

@@ -33,6 +33,7 @@ public class PostgresTelemetryReportReader implements TelemetryReportReadPort {
     private final TransactionTemplate tx;
     private final ReportCache cache;
     private final ObjectMapper json;
+    private final Function<LocalDate,DatasetVersion> projection;
 
     public PostgresTelemetryReportReader(JdbcTemplate jdbc, ReportAccessService access,
             DatasetVersionReader versions, TelemetryDayService queries) {
@@ -40,6 +41,11 @@ public class PostgresTelemetryReportReader implements TelemetryReportReadPort {
     }
     public PostgresTelemetryReportReader(JdbcTemplate jdbc, ReportAccessService access,
             DatasetVersionReader versions, TelemetryDayService queries, ReportCache cache, ObjectMapper json) {
+        this(jdbc,access,versions,queries,cache,json,day->null);
+    }
+    public PostgresTelemetryReportReader(JdbcTemplate jdbc,ReportAccessService access,DatasetVersionReader versions,
+            TelemetryDayService queries,ReportCache cache,ObjectMapper json,Function<LocalDate,DatasetVersion> projection) {
+        this.projection=projection;
         this.cache = cache;
         this.json = json.copy().setPropertyNamingStrategy(PropertyNamingStrategies.LOWER_CAMEL_CASE)
                 .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
@@ -55,9 +61,9 @@ public class PostgresTelemetryReportReader implements TelemetryReportReadPort {
         tx.setTimeout(15);
     }
 
-    private record Read(TelemetryDayQuery query, Instant started, DatasetVersion fleet, DatasetVersion telemetry) {
+    private record Read(TelemetryDayQuery query, Instant started, DatasetVersion fleet, DatasetVersion telemetry, DatasetVersion projection) {
         <T> TelemetryReadResult<T> result(T data, String cursor) {
-            return new TelemetryReadResult<>(data, started, fleet, telemetry, cursor);
+            return new TelemetryReadResult<>(data, started, fleet, telemetry, cursor,projection);
         }
     }
 
@@ -69,7 +75,7 @@ public class PostgresTelemetryReportReader implements TelemetryReportReadPort {
                 var filter = access.filterFor(caller, scope);
                 var fleet = versions.current(JobNames.FLEET_VEHICLE_SNAPSHOT, day, day);
                 var telemetry = versions.current(BuildTelemetryDailySnapshotService.JOB_NAME, day, day);
-                return query.apply(new Read(new TelemetryDayQuery(day, filter), started, fleet, telemetry));
+                return query.apply(new Read(new TelemetryDayQuery(day, filter), started, fleet, telemetry,projection.apply(day)));
             }));
         } catch (DataAccessResourceFailureException | TransactionException ex) {
             throw new OperationsUnavailableException("telemetry report database unavailable, retry later");
@@ -81,7 +87,7 @@ public class PostgresTelemetryReportReader implements TelemetryReportReadPort {
                 || r.fleet().revision() == 0 || r.telemetry().revision() == 0) return query.get();
         String key = "telemetry-v1|" + request + "|" + r.query().day() + "|" + r.query().scope().path()
                 + "|" + r.query().scope().includeDescendants() + "|" + r.fleet().revision() + "|" + r.telemetry().revision()
-                + "|" + r.fleet().token() + "|" + r.telemetry().token();
+                + "|" + r.fleet().token() + "|" + r.telemetry().token()+"|"+(r.projection()==null?"raw":r.projection().revision());
         var found = cache.get(BuildTelemetryDailySnapshotService.JOB_NAME, key);
         if (found.isPresent()) {
             try {
@@ -115,7 +121,8 @@ public class PostgresTelemetryReportReader implements TelemetryReportReadPort {
             if (r.fleet().rebuilding() || r.telemetry().rebuilding())
                 throw new OperationsUnavailableException("telemetry sources are rebuilding, retry pagination later");
             String fingerprint = KeysetCursor.fingerprint(day, r.query().scope().path(),
-                    r.query().scope().includeDescendants(), status, r.fleet().token(), r.telemetry().token(), r.fleet().revision(), r.telemetry().revision());
+                    r.query().scope().includeDescendants(), status, r.fleet().token(), r.telemetry().token(), r.fleet().revision(), r.telemetry().revision(),
+                    r.projection()==null?"raw":r.projection().revision());
             Long after = null;
             if (cursor != null) {
                 var decoded = KeysetCursor.decode(cursor, "VEHICLE_ID", fingerprint);

@@ -47,7 +47,7 @@ Fixture chỉ chạy trong PostgreSQL test riêng: ba scope mode, root khác/ten
 ## Cache hai endpoint và fallback
 
 Cache dùng `ReportCache`/Redis adapter J1 cho `/telemetry/daily` và `/telemetry/vehicles`, không tạo cơ chế cache riêng.
-Đây là hai endpoint J2 được chọn để đạt mục cache ≥2 API; cache Request hourly hoãn đến khi writer ops.request_log có invalidation/version thật.
+Hai endpoint này đã đạt cache ≥2 API. Request hourly/top-errors cũng có cache/version từ V26; xem `docs/w5-j2-alerts-and-request-version.md`.
 
 - Key schema `telemetry-v1` gồm endpoint, ngày, scope và effective include-descendants, token lifecycle **và revision của cả Fleet/Telemetry**. Vehicles thêm data_status, after vehicle ID đã decode/validate và page size. Caller có cùng effective scope được chia sẻ dữ liệu; quyền luôn resolve trước lookup.
 - Cache chỉ chứa metric/page domain, không chứa token, grants, response metadata hoặc lỗi. Payload sai JSON/context trở thành miss, đọc query gốc và thay payload.
@@ -65,4 +65,8 @@ Task không bật scheduler/cache trên UAT hoặc thay deploy values.
 `TelemetryRevisionCacheIntegrationTest` dùng PostgreSQL 15 + Redis 7 riêng, gồm HTTP cold/warm hai route, grants/revocation,
 keys cho status/page/position, correction không đổi job log, Fleet change, rollback, corrupt cache, Redis outage/recovery,
 no-op/replay/concurrent writer và lỗi ledger rollback. Outage chỉ pause Redis test và luôn unpause trong finally.
-Chưa đo p95 fallback hoặc benchmark A/B/C; assertion timeout của test không được trình bày thành kết quả benchmark.
+Số đo HTTP A/B/C và Redis fallback/recovery khi ingest còn chạy có ở `bench/result-w5-j2.json`, cách tái lập ở `bench/README-w5-j2.md`. Assertion timeout của integration test không được dùng làm kết quả benchmark.
+
+### Projection MV (tuần 5)
+
+Khi `REPORT_TELEMETRY_MV=true`, `meta.projection` là `mv_telemetry_vehicle` nếu source vector khớp, ngược lại `raw`. MV trả counter/watermark của lần refresh đã commit; raw giữ composite Fleet/Telemetry revision. `source_revisions` và `source_versions` tiếp tục mô tả nguồn trong cùng read snapshot. Không so sánh revision giữa hai projection như một sequence duy nhất. Cursor/cache gắn projection version; khi refresh/fallback làm context đổi, client đọc lại page đầu. Latest ngoài scope vẫn bị che, không fallback revision cũ. Xem `docs/w5-j2-telemetry-projection-export.md`.
