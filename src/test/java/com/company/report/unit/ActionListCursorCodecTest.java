@@ -37,8 +37,8 @@ class ActionListCursorCodecTest {
     @Test void malformedUnknownFieldsDuplicateKeysInvalidPrecisionAndIdAreRejected() throws Exception {
         var query=query(ActionListSort.LAST_SEEN_DESC,null,null,null);
         var good=new String(Base64.getUrlDecoder().decode(codec.encode(new ActionListPosition(query.sort(),Instant.parse("2026-10-12T12:00:00.123456Z"),"case-a"),query)),StandardCharsets.UTF_8);
-        for (String raw : List.of("null",good+" {}",good.replace("\"schemaVersion\":1","\"schemaVersion\":2"),
-                good.replace("\"schemaVersion\":1","\"schemaVersion\":1.5"),good.replace("\"schemaVersion\":1","\"schemaVersion\":null"),
+        for (String raw : List.of("null",good+" {}",good.replace("\"schemaVersion\":2","\"schemaVersion\":1"),
+                good.replace("\"schemaVersion\":2","\"schemaVersion\":2.5"),good.replace("\"schemaVersion\":2","\"schemaVersion\":null"),
                 good.replace(".123456Z",".123456789Z"),good.replace("case-a",""),
                 good.substring(0,good.length()-1)+",\"extra\":true}",good.substring(0,good.length()-1)+",\"caseId\":\"case-b\"}")) {
             String token=Base64.getUrlEncoder().withoutPadding().encodeToString(raw.getBytes(StandardCharsets.UTF_8));

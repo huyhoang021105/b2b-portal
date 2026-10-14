@@ -1,5 +1,6 @@
 package com.company.report.errorcase.adapter.out;
 
+import com.company.report.shared.adapter.out.PostgresDatasetVersionReader;
 import com.company.report.access.application.usecase.ReportAccessService;
 import com.company.report.errorcase.application.ActionListReadResult;
 import com.company.report.errorcase.application.port.ActionListReadPort;
@@ -41,8 +42,10 @@ public class PostgresActionListReader implements ActionListReadPort {
                 Instant started = jdbc.queryForObject("SELECT transaction_timestamp()", (rs,i) -> rs.getTimestamp(1).toInstant());
                 var resolved = access.filterFor(caller, scope);
                 var query = new ActionListQuery(resolved, filters.statuses(), filters.severity(), filters.assignee(), filters.component(), filters.sort());
-                var page = queries.page(query, cursor == null ? null : cursors.decode(cursor, query), size);
-                return new ActionListReadResult(page.items(), page.next() == null ? null : cursors.encode(page.next(), query), started);
+                var version = new PostgresDatasetVersionReader(jdbc)
+                        .current(ActionListDataset.NAME, ActionListDataset.PARTITION, ActionListDataset.PARTITION);
+                var page = queries.page(query, cursor == null ? null : cursors.decode(cursor, query, version.revision()), size);
+                return new ActionListReadResult(page.items(), page.next() == null ? null : cursors.encode(page.next(), query, version.revision()), started, version);
             }));
         } catch (DataAccessResourceFailureException | TransactionException ex) {
             throw new OperationsUnavailableException("action list database unavailable, retry later");
