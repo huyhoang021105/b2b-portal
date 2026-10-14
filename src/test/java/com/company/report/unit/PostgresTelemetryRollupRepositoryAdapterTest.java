@@ -11,6 +11,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.sql.Date;
+import java.sql.Connection;
+import javax.sql.DataSource;
 import java.time.LocalDate;
 import java.util.UUID;
 
@@ -21,6 +23,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
@@ -33,12 +39,16 @@ class PostgresTelemetryRollupRepositoryAdapterTest {
     private PostgresTelemetryRollupRepositoryAdapter adapter;
 
     @BeforeEach
-    void setUp() {
+    void setUp() throws Exception {
+        var dataSource = mock(DataSource.class);
+        lenient().when(dataSource.getConnection()).thenReturn(mock(Connection.class));
+        when(jdbcTemplate.getDataSource()).thenReturn(dataSource);
         adapter = new PostgresTelemetryRollupRepositoryAdapter(jdbcTemplate);
+        clearInvocations(jdbcTemplate);
     }
 
     @Test
-    @DisplayName("executeRollup delegates solely to rpt.telemetry_daily_rollup query without touching ops.job_run_log")
+    @DisplayName("executeRollup writes rollup and revision without owning job logs")
     void testExecuteRollupNoJobLogInteraction() {
         LocalDate date = LocalDate.of(2026, 9, 23);
         UUID jobRunId = UUID.randomUUID();
@@ -62,7 +72,8 @@ class PostgresTelemetryRollupRepositoryAdapterTest {
         assertTrue(sql.contains("INSERT INTO rpt.telemetry_daily_rollup"));
         assertTrue(sql.contains("FROM scopes s"));
 
-        // Verify adapter does NOT touch ops.job_run_log
+        verify(jdbcTemplate).update(contains("ops.dataset_revision"), eq("telemetry_daily_rollup"), eq(date));
+        // Version is atomic with the dataset; the writer does not own job lifecycle logs.
         verifyNoMoreInteractions(jdbcTemplate);
     }
 
