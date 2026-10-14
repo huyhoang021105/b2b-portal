@@ -8,7 +8,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 
-/** Live raw queries have no committed version ledger yet; unknown watermark/revision remain null. */
+/** Version and watermark refer to the request dataset read by this response. */
 public record RequestReportResponse<T>(List<T> data, Meta meta) {
     public static <T> RequestReportResponse<T> of(List<T> rows) {
         return new RequestReportResponse<>(rows, new Meta(null, Instant.now(), null, null));
