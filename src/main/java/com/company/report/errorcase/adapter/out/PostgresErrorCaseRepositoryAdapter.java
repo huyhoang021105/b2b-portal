@@ -1,5 +1,7 @@
 package com.company.report.errorcase.adapter.out;
 
+import com.company.report.shared.adapter.out.PostgresDatasetRevisionWriter;
+import com.company.report.errorcase.domain.ActionListDataset;
 import com.company.report.errorcase.application.port.ErrorCaseRepositoryPort;
 import com.company.report.errorcase.domain.ErrorCase;
 import com.company.report.errorcase.domain.ErrorCaseStatus;
@@ -131,5 +133,8 @@ public class PostgresErrorCaseRepositoryAdapter implements ErrorCaseRepositoryPo
                 Timestamp.from(errorCase.getLastSeenAt()),
                 errorCase.getStatus().name()
         );
+        new PostgresDatasetRevisionWriter(jdbcTemplate)
+                .bump(ActionListDataset.NAME,
+                        ActionListDataset.PARTITION);
     }
 }

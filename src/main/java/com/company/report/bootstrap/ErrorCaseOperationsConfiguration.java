@@ -1,5 +1,7 @@
 package com.company.report.bootstrap;
 
+import com.company.report.access.application.usecase.PermissionChecker;
+import com.company.report.access.application.usecase.ReportAccessService;
 import com.company.report.errorcase.adapter.out.PostgresErrorCaseCommands;
 import com.company.report.errorcase.application.port.ErrorCaseCommandRepository;
 import com.company.report.errorcase.application.usecase.ErrorCaseCommandService;
@@ -36,9 +38,11 @@ public class ErrorCaseOperationsConfiguration {
             }).toList(), holidays == null ? Set.of() : holidays);
         }
     }
-    @Bean public ErrorCaseCommandService errorCaseCommands(Optional<JdbcTemplate> jdbc, SlaProperties properties, ObjectMapper json) {
+    @Bean public ErrorCaseCommandService errorCaseCommands(Optional<JdbcTemplate> jdbc, SlaProperties properties, ObjectMapper json,
+            ReportAccessService access,
+            PermissionChecker permissions) {
         ErrorCaseCommandRepository repository = jdbc.<ErrorCaseCommandRepository>map(db -> new PostgresErrorCaseCommands(db,
-                new DataSourceTransactionManager(db.getDataSource()),json)).orElseGet(() -> new ErrorCaseCommandRepository() {
+                new DataSourceTransactionManager(db.getDataSource()),json,access,permissions)).orElseGet(() -> new ErrorCaseCommandRepository() {
             public ErrorCase update(String id, ErrorCaseChange change, Instant now) { throw new OperationsUnavailableException(); }
             public boolean accept(ErrorOccurrence occurrence, ErrorCaseSla sla) { throw new OperationsUnavailableException(); }
         });
