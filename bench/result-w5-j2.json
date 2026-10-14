@@ -1,0 +1,313 @@
+{
+  "code": {
+    "base_commit": "eb56015f605e016ce9792785e6f643e7b9864d6e",
+    "source_sha256": {
+      "build.gradle.kts": "2a1f26055c5038cf531bc48ebd7011ca2fe3e2d10bb40bc89d50ced4245ed5ba",
+      "src/main/resources/application.yml": "75530bbeeb18c95aa9aba318ae3449bcf5fa1ca40c4c2e8d97be73ef558f9ebf",
+      "src/main/java/com/company/report/telemetry/adapter/out/TelemetryViewRefresher.java": "34640463be183498e184af7950555ab61becb82f8af010b55bd21b874469b0df",
+      "src/main/java/com/company/report/telemetry/adapter/out/PostgresTelemetryDayQueryAdapter.java": "a0fcd0b2cb1593818698177264b00ed334b5c641c4dd5c77bfd5dacc365625af",
+      "src/main/java/com/company/report/telemetry/adapter/out/PostgresTelemetryReportReader.java": "6ab1f23d8973bc19a663ad22c11e8d69d3ae851563835491893e0da34d0e4da0",
+      "src/test/java/com/company/report/bench/J2Week5Benchmark.java": "d4d7cc10484798bf9eb88e38802a84f96cb04589d2956b6dd76a81e53b2549be"
+    }
+  },
+  "machine": {
+    "java": "17.0.20.1",
+    "cpus": 14,
+    "os": "Linux"
+  },
+  "measured_at": "2026-10-14T06:29:25.091296674Z",
+  "vehicles": 2000,
+  "history_days": 30,
+  "warmup_requests_per_phase": 20,
+  "postgres_analyzed_before_measure": true,
+  "samples_per_phase": 60,
+  "closed_date": "2026-09-22",
+  "active_date": "2026-10-14",
+  "method": "real HTTP, sequential phases, same PostgreSQL; live HTTP ingest plus snapshot rebuild every 500ms",
+  "initial_refresh_ms": 846.713717,
+  "closed_data_sha256": "463db509592212c21b8a77b951802c316f058d152ff86fc8ec3a2556f409de13",
+  "phases": {
+    "A_closed_cold": {
+      "requests": 1,
+      "errors": 0,
+      "latency_ms": {
+        "p95": 99.401055,
+        "p99": 99.401055,
+        "p50": 99.401055
+      },
+      "throughput_rps": 9.363170073510716,
+      "ingest_accepted_during": 3,
+      "mv_reads": 0,
+      "raw_reads": 1,
+      "revisions": [
+        2
+      ],
+      "source_vectors": [
+        "{\"telemetry_daily_snapshot\":1,\"fleet_vehicle_snapshot\":1}"
+      ],
+      "max_build_age_ms": 5856.0,
+      "oldest_data_as_of": "2026-10-14T06:29:31.148101Z",
+      "last_data_sha256": "463db509592212c21b8a77b951802c316f058d152ff86fc8ec3a2556f409de13"
+    },
+    "A_closed_warm": {
+      "requests": 60,
+      "errors": 0,
+      "latency_ms": {
+        "p95": 68.722652,
+        "p99": 78.008354,
+        "p50": 62.750604
+      },
+      "throughput_rps": 15.774733582194024,
+      "ingest_accepted_during": 143,
+      "mv_reads": 0,
+      "raw_reads": 60,
+      "revisions": [
+        2
+      ],
+      "source_vectors": [
+        "{\"telemetry_daily_snapshot\":1,\"fleet_vehicle_snapshot\":1}"
+      ],
+      "max_build_age_ms": 10136.0,
+      "oldest_data_as_of": "2026-10-14T06:29:31.148101Z",
+      "last_data_sha256": "463db509592212c21b8a77b951802c316f058d152ff86fc8ec3a2556f409de13"
+    },
+    "A_active": {
+      "requests": 60,
+      "errors": 0,
+      "latency_ms": {
+        "p95": 71.847244,
+        "p99": 80.019515,
+        "p50": 59.746115
+      },
+      "throughput_rps": 16.590637576766984,
+      "ingest_accepted_during": 143,
+      "mv_reads": 0,
+      "raw_reads": 60,
+      "revisions": [
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19
+      ],
+      "source_vectors": [
+        "{\"telemetry_daily_snapshot\":12,\"fleet_vehicle_snapshot\":1}",
+        "{\"telemetry_daily_snapshot\":13,\"fleet_vehicle_snapshot\":1}",
+        "{\"telemetry_daily_snapshot\":14,\"fleet_vehicle_snapshot\":1}",
+        "{\"telemetry_daily_snapshot\":15,\"fleet_vehicle_snapshot\":1}",
+        "{\"telemetry_daily_snapshot\":16,\"fleet_vehicle_snapshot\":1}",
+        "{\"telemetry_daily_snapshot\":17,\"fleet_vehicle_snapshot\":1}",
+        "{\"telemetry_daily_snapshot\":18,\"fleet_vehicle_snapshot\":1}"
+      ],
+      "max_build_age_ms": 869.0,
+      "oldest_data_as_of": "2026-10-14T06:29:42.173319Z",
+      "last_data_sha256": "dced795b2d5fbda7287c1a690e6b107a3e511e68064541ac4e71bf8b8c9216f9"
+    },
+    "B_closed_cold": {
+      "requests": 1,
+      "errors": 0,
+      "latency_ms": {
+        "p95": 290.849113,
+        "p99": 290.849113,
+        "p50": 290.849113
+      },
+      "throughput_rps": 3.4345793871719157,
+      "ingest_accepted_during": 11,
+      "mv_reads": 0,
+      "raw_reads": 1,
+      "revisions": [
+        2
+      ],
+      "source_vectors": [
+        "{\"telemetry_daily_snapshot\":1,\"fleet_vehicle_snapshot\":1}"
+      ],
+      "max_build_age_ms": 15275.0,
+      "oldest_data_as_of": "2026-10-14T06:29:31.148101Z",
+      "last_data_sha256": "463db509592212c21b8a77b951802c316f058d152ff86fc8ec3a2556f409de13"
+    },
+    "B_closed_warm": {
+      "requests": 60,
+      "errors": 0,
+      "latency_ms": {
+        "p95": 8.569602,
+        "p99": 9.512301,
+        "p50": 6.317811
+      },
+      "throughput_rps": 145.80202614514644,
+      "ingest_accepted_during": 17,
+      "mv_reads": 0,
+      "raw_reads": 60,
+      "revisions": [
+        2
+      ],
+      "source_vectors": [
+        "{\"telemetry_daily_snapshot\":1,\"fleet_vehicle_snapshot\":1}"
+      ],
+      "max_build_age_ms": 15873.0,
+      "oldest_data_as_of": "2026-10-14T06:29:31.148101Z",
+      "last_data_sha256": "463db509592212c21b8a77b951802c316f058d152ff86fc8ec3a2556f409de13"
+    },
+    "B_active": {
+      "requests": 60,
+      "errors": 0,
+      "latency_ms": {
+        "p95": 7.47015,
+        "p99": 7.854112,
+        "p50": 6.426294
+      },
+      "throughput_rps": 156.44649190487965,
+      "ingest_accepted_during": 16,
+      "mv_reads": 0,
+      "raw_reads": 60,
+      "revisions": [
+        21
+      ],
+      "source_vectors": [
+        "{\"telemetry_daily_snapshot\":20,\"fleet_vehicle_snapshot\":1}"
+      ],
+      "max_build_age_ms": 435.0,
+      "oldest_data_as_of": "2026-10-14T06:29:47.117113Z",
+      "last_data_sha256": "013ff711f8a68973cb21a5988f8739c9c81edbc46071c82dbf1949587a5ab416"
+    },
+    "C_closed_cold": {
+      "requests": 1,
+      "errors": 0,
+      "latency_ms": {
+        "p95": 42.847305,
+        "p99": 42.847305,
+        "p50": 42.847305
+      },
+      "throughput_rps": 23.17403869916149,
+      "ingest_accepted_during": 2,
+      "mv_reads": 1,
+      "raw_reads": 0,
+      "revisions": [
+        4
+      ],
+      "source_vectors": [
+        "{\"telemetry_daily_snapshot\":1,\"fleet_vehicle_snapshot\":1}"
+      ],
+      "max_build_age_ms": 1007.0,
+      "oldest_data_as_of": "2026-10-14T06:29:46.588280Z",
+      "last_data_sha256": "463db509592212c21b8a77b951802c316f058d152ff86fc8ec3a2556f409de13"
+    },
+    "C_closed_warm": {
+      "requests": 60,
+      "errors": 0,
+      "latency_ms": {
+        "p95": 15.832428,
+        "p99": 16.947813,
+        "p50": 12.911363
+      },
+      "throughput_rps": 74.04659794121358,
+      "ingest_accepted_during": 34,
+      "mv_reads": 60,
+      "raw_reads": 0,
+      "revisions": [
+        4
+      ],
+      "source_vectors": [
+        "{\"telemetry_daily_snapshot\":1,\"fleet_vehicle_snapshot\":1}"
+      ],
+      "max_build_age_ms": 2035.0,
+      "oldest_data_as_of": "2026-10-14T06:29:46.588280Z",
+      "last_data_sha256": "463db509592212c21b8a77b951802c316f058d152ff86fc8ec3a2556f409de13"
+    },
+    "C_active": {
+      "requests": 60,
+      "errors": 0,
+      "latency_ms": {
+        "p95": 8.98237,
+        "p99": 9.49936,
+        "p50": 8.112743
+      },
+      "throughput_rps": 119.66989776720304,
+      "ingest_accepted_during": 22,
+      "mv_reads": 0,
+      "raw_reads": 60,
+      "revisions": [
+        24,
+        25
+      ],
+      "source_vectors": [
+        "{\"telemetry_daily_snapshot\":23,\"fleet_vehicle_snapshot\":1}",
+        "{\"telemetry_daily_snapshot\":24,\"fleet_vehicle_snapshot\":1}"
+      ],
+      "max_build_age_ms": 529.0,
+      "oldest_data_as_of": "2026-10-14T06:29:48.684597Z",
+      "last_data_sha256": "3d6a7837b7ef74489f538b63be2d7f25426d5423312ecf53dc077029382eee29"
+    },
+    "B_redis_outage": {
+      "requests": 20,
+      "errors": 0,
+      "latency_ms": {
+        "p95": 64.838707,
+        "p99": 212.137744,
+        "p50": 54.146771
+      },
+      "throughput_rps": 18.905565455617705,
+      "ingest_accepted_during": 44,
+      "mv_reads": 0,
+      "raw_reads": 20,
+      "revisions": [
+        2
+      ],
+      "source_vectors": [
+        "{\"telemetry_daily_snapshot\":1,\"fleet_vehicle_snapshot\":1}"
+      ],
+      "max_build_age_ms": 19222.0,
+      "oldest_data_as_of": "2026-10-14T06:29:31.148101Z",
+      "last_data_sha256": "463db509592212c21b8a77b951802c316f058d152ff86fc8ec3a2556f409de13"
+    },
+    "B_redis_recovery": {
+      "requests": 20,
+      "errors": 0,
+      "latency_ms": {
+        "p95": 5.929307,
+        "p99": 6.470434,
+        "p50": 4.831361
+      },
+      "throughput_rps": 192.73040196816285,
+      "ingest_accepted_during": 4,
+      "mv_reads": 0,
+      "raw_reads": 20,
+      "revisions": [
+        2
+      ],
+      "source_vectors": [
+        "{\"telemetry_daily_snapshot\":1,\"fleet_vehicle_snapshot\":1}"
+      ],
+      "max_build_age_ms": 24841.0,
+      "oldest_data_as_of": "2026-10-14T06:29:31.148101Z",
+      "last_data_sha256": "463db509592212c21b8a77b951802c316f058d152ff86fc8ec3a2556f409de13"
+    }
+  },
+  "cache_counters": {
+    "hit": 178.0,
+    "miss": 3.0,
+    "error": 1.0,
+    "skipped": 39.0
+  },
+  "active_final_data_sha256": "f545f1648d6511d5583d56e7831f271b8377029720cce667c16abac9c60cc9d7",
+  "ingest": {
+    "duplicates": 0,
+    "accepted": 764,
+    "lost": 0,
+    "stored": 764,
+    "rebuild_errors": 0,
+    "errors": 0,
+    "latency_ms": {
+      "p95": 7.733079,
+      "p99": 10.338626,
+      "p50": 4.687588
+    },
+    "pending": 0
+  },
+  "limitations": [
+    "sequential A/B/C, single machine; no production capacity claim",
+    "MV refresh copies all history; version mismatch falls back to raw",
+    "pending means accepted events missing from ingest_event after drain, not queue processing lag"
+  ]
+}

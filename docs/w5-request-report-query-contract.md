@@ -1,6 +1,6 @@
 # Request Report — query contract
 
-Hai endpoint HTTP `/reports/requests/hourly` và `/requests/top-errors` dùng nền query/fixture bên dưới. Adapter đọc `ops.request_log`, không dùng rollup toàn hệ thống thiếu tenant và không thay grain/migration hiện có.
+Hai endpoint HTTP `/reports/requests/hourly` và `/requests/top-errors` dùng nền query/fixture bên dưới. Adapter đọc `ops.request_log`, không dùng rollup toàn hệ thống thiếu tenant và không thay grain; version writer nằm ở migration V26 mới.
 
 - Caller phải được xác thực và resolve grants qua `ReportAccessService` trước khi tạo query. Scope dùng `=` cho SELF_ONLY, `<@` cho subtree/GLOBAL; filter quyền nằm trước aggregate và LIMIT.
 - Cửa sổ Instant `[from, to)`, dài tối đa 31 ngày. Bucket theo giờ Asia/Ho_Chi_Minh, trả Instant. Component/route là filter chính xác, giá trị bound; null nghĩa là không lọc, chuỗi trống không hợp lệ.
@@ -17,9 +17,9 @@ Fixture `src/test/resources/requestreport/scoped-requests.sql` chỉ chạy tron
 - Bearer token từ `REPORT_API_TOKENS`; caller do server resolve, không nhận caller/grants từ client. Không có token hoặc token sai → 401; không có grant hoặc scope vượt quyền → 403. Grants được đọc lại cho mỗi request.
 - Bắt buộc `scope_path`, `from`, `to`. Thời gian ISO-8601 có timezone, ví dụ `2026-09-22T02:00:00+07:00` hoặc `2026-09-21T19:00:00Z`; `[from,to)` tối đa 31 ngày. GLOBAL cũng phải chọn một node. Optional `component`, `route` dùng exact match. Top Errors có `limit` mặc định 20, hợp lệ 1–100.
 - Thiếu/sai tham số, khoảng không hợp lệ hoặc hourly vượt 1000 dòng → 422. Query timeout 5 giây hoặc mất kết nối DB trong đọc grants/query → 503 với error envelope đã sanitize. Không có PostgreSQL không trả giả dữ liệu rỗng.
-- HTTP 200 trả `{ "data": [...], "meta": { "data_as_of": null, "generated_at": "...", "revision": null, "next_cursor": null } }`, `Cache-Control: no-store`. Không có dữ liệu trả `data: []`. Hourly đã giới hạn kích thước và Top Errors là top-N, không phân trang bằng cursor.
+- HTTP 200 trả `{ "data": [...], "meta": { "data_as_of": "...", "generated_at": "...", "revision": 1, "next_cursor": null } }`, `Cache-Control: no-store`. Không có dữ liệu trả `data: []`. Hourly đã giới hạn kích thước và Top Errors là top-N, không phân trang bằng cursor.
 - Field dữ liệu là snake_case, gồm `bucket_hour`, `route_template`, `total_requests`, `error_count`, `error_rate_pct`, `client_error_4xx`, `server_error_5xx`, `timeout_count`; hourly thêm `p50_duration_ms`/`p95_duration_ms`/`p99_duration_ms`, Top Errors thêm `error_category`/`error_code`. Category/code null theo query contract bên trên.
-- Chưa có version ledger cho raw Request: `data_as_of` và `revision` là null (chưa xác định), không phải 0 hay ngày chưa build. `generated_at` chỉ là thời điểm tạo response, không phải watermark commit. Port version của J1 sẽ được tích hợp sau, kể cả nâng revision sang BIGINT trong hợp đồng chung.
+- V26 theo dõi raw Request bằng counter BIGINT trong transaction ghi; `revision` cộng counter các ngày +07 được đọc và `data_as_of` là max watermark ledger. Khoảng chưa từng có dữ liệu giữ null; scope/query rỗng vẫn có thể có version vì ledger theo dataset/ngày, không theo caller. `generated_at` là thời điểm read transaction, không thay watermark. Grant/version/rows hoặc cache hit cùng snapshot REPEATABLE READ. Hai route dùng Redis chung với key scope/mode/range/filter/limit/version; Redis lỗi fallback DB. Xem `docs/w5-j2-alerts-and-request-version.md`.
 
 Ví dụ gọi hourly (dùng token qua biến môi trường local):
 
