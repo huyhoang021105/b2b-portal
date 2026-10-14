@@ -2,8 +2,9 @@
 
 ## Report và No data
 
-Fleet trend dùng 30 ngày kết thúc tại `$day`, exact scope đã chọn. Trục ngày category
-không bị khoảng thời gian dashboard cắt dữ liệu; đổi time picker không đổi SQL.
+Fleet trend dùng 30 ngày kết thúc tại `$day`, exact scope đã chọn. Panel `trend` (đường)
+lấy trục X là epoch ms của ngày, nên time picker không cắt dữ liệu. Mọi panel Fleet lọc theo `$day`,
+nên dashboard Fleet ẩn time picker; chọn ngày bằng biến "Ngày báo cáo".
 Request hourly dùng category giờ +07 của `$day`; hai trend Telemetry cũng dùng
 category ngày để dữ liệu lịch sử hiển thị đủ cửa sổ đã chọn.
 Overall Error Rate giữ SQL NULL khi denominator=0 và hiển thị `No data`;

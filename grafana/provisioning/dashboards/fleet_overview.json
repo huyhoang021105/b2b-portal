@@ -1,6 +1,6 @@
 {
   "annotations": {"list": []},
-  "description": "J1 Fleet/Org at one snapshot_date and scope_path. Variables are inserted with ${var:sqlstring} (quoted and escaped). Reconciliation SQL: docs/demo-w4-sql.md",
+  "description": "J1 Fleet/Org at one snapshot_date and scope_path. Variables are inserted with ${var:sqlstring} (quoted and escaped). Column aliases are the labels report readers see, so they are written in Vietnamese. Reconciliation SQL: docs/demo-w4-sql.md",
   "editable": false,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
@@ -10,119 +10,70 @@
   "panels": [
               {
                 "datasource": {"type": "postgres", "uid": "PostgreSQL-B2B"},
-                "fieldConfig": {
-                                 "defaults": {
-                                               "color": {"mode": "fixed", "fixedColor": "blue"},
-                                               "mappings": [],
-                                               "noValue": "Chưa build"
-                                             },
-                                 "overrides": []
-                               },
-                "gridPos": {"h": 5, "w": 6, "x": 0, "y": 1},
+                "description": "Số bên cạnh thanh là số xe thực tế của đơn vị đang chọn. Với đơn vị con, độ dài thanh là phần trăm so với cùng chỉ số của đơn vị cha trực tiếp (vd. Cau Giay so với Xanh Ha Noi, Xanh Ha Noi so với Viet Nam): thanh đầy = bằng đơn vị cha. Viet Nam không có cấp cha nên các thanh chỉ so với nhau.",
+                "fieldConfig": {"defaults": {"color": {"mode": "palette-classic"}, "mappings": [], "noValue": "—", "unit": "suffix: xe", "decimals": 0, "min": 0}, "overrides": []},
+                "gridPos": {"h": 5, "w": 6, "x": 0, "y": 0},
                 "id": 1,
-                "title": "Tổng số xe",
-                "type": "stat",
-                "options": {
-                             "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false},
-                             "colorMode": "value",
-                             "graphMode": "none",
-                             "textMode": "value"
-                           },
-                "targets": [
-                             {
-                               "format": "table",
-                               "rawQuery": true,
-                               "editorMode": "code",
-                               "refId": "A",
-                               "rawSql": "SELECT total_vehicles AS value FROM rpt.fleet_daily_rollup WHERE snapshot_date = CAST(${day:sqlstring} AS date) AND scope_path = CAST(${scope:sqlstring} AS ltree);"
-                             }
-                           ]
-              },
-              {
-                "datasource": {"type": "postgres", "uid": "PostgreSQL-B2B"},
-                "fieldConfig": {"defaults": {"color": {"mode": "palette-classic"}, "mappings": []}, "overrides": []},
-                "gridPos": {"h": 5, "w": 6, "x": 6, "y": 1},
-                "id": 2,
-                "title": "Theo trạng thái",
+                "title": "Tổng số xe – ${scope:text}",
                 "type": "bargauge",
-                "options": {
-                             "orientation": "horizontal",
-                             "displayMode": "basic",
-                             "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false},
-                             "showUnfilled": true
-                           },
+                "options": {"orientation": "horizontal", "displayMode": "basic", "showUnfilled": true, "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}},
                 "targets": [
-                             {
-                               "format": "table",
-                               "rawQuery": true,
-                               "editorMode": "code",
-                               "refId": "A",
-                               "rawSql": "SELECT operational_count AS \"Operational\", maintenance_count AS \"Maintenance\", retired_count AS \"Retired\" FROM rpt.fleet_daily_rollup WHERE snapshot_date = CAST(${day:sqlstring} AS date) AND scope_path = CAST(${scope:sqlstring} AS ltree);"
-                             }
-                           ]
+                  {"format": "table", "rawQuery": true, "editorMode": "code", "refId": "A", "rawSql": "SELECT c.total_vehicles AS \"Tổng số xe\" FROM rpt.fleet_daily_rollup c WHERE c.snapshot_date = CAST(${day:sqlstring} AS date) AND c.scope_path = CAST(${scope:sqlstring} AS ltree);"},
+                  {"format": "table", "rawQuery": true, "editorMode": "code", "refId": "B", "rawSql": "SELECT p.total_vehicles AS \"Đơn vị cha: Tổng số xe\" FROM rpt.fleet_daily_rollup c JOIN rpt.fleet_daily_rollup p ON p.snapshot_date = c.snapshot_date AND nlevel(c.scope_path) > 1 AND p.scope_path = subpath(c.scope_path, 0, nlevel(c.scope_path) - 1) WHERE c.snapshot_date = CAST(${day:sqlstring} AS date) AND c.scope_path = CAST(${scope:sqlstring} AS ltree);"}
+                ],
+                "transformations": [{"id": "configFromData", "options": {"configRefId": "B", "mappings": [{"fieldName": "Đơn vị cha: Tổng số xe", "handlerKey": "max"}], "applyTo": {"id": "byName", "options": "Tổng số xe"}}}]
               },
               {
                 "datasource": {"type": "postgres", "uid": "PostgreSQL-B2B"},
-                "fieldConfig": {"defaults": {"color": {"mode": "palette-classic"}, "mappings": []}, "overrides": []},
-                "gridPos": {"h": 5, "w": 6, "x": 12, "y": 1},
+                "description": "Số bên cạnh thanh là số xe thực tế của đơn vị đang chọn. Với đơn vị con, độ dài thanh là phần trăm so với cùng chỉ số của đơn vị cha trực tiếp (vd. Cau Giay so với Xanh Ha Noi, Xanh Ha Noi so với Viet Nam): thanh đầy = bằng đơn vị cha. Viet Nam không có cấp cha nên các thanh chỉ so với nhau.",
+                "fieldConfig": {"defaults": {"color": {"mode": "palette-classic"}, "mappings": [], "noValue": "—", "unit": "suffix: xe", "decimals": 0, "min": 0}, "overrides": []},
+                "gridPos": {"h": 5, "w": 6, "x": 6, "y": 0},
+                "id": 2,
+                "title": "Xe theo trạng thái – ${scope:text}",
+                "type": "bargauge",
+                "options": {"orientation": "horizontal", "displayMode": "basic", "showUnfilled": true, "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}},
+                "targets": [
+                  {"format": "table", "rawQuery": true, "editorMode": "code", "refId": "A", "rawSql": "SELECT c.operational_count AS \"Đang hoạt động\", c.maintenance_count AS \"Đang bảo dưỡng\", c.retired_count AS \"Ngừng sử dụng\" FROM rpt.fleet_daily_rollup c WHERE c.snapshot_date = CAST(${day:sqlstring} AS date) AND c.scope_path = CAST(${scope:sqlstring} AS ltree);"},
+                  {"format": "table", "rawQuery": true, "editorMode": "code", "refId": "B", "rawSql": "SELECT p.operational_count AS \"Đơn vị cha: Đang hoạt động\" FROM rpt.fleet_daily_rollup c JOIN rpt.fleet_daily_rollup p ON p.snapshot_date = c.snapshot_date AND nlevel(c.scope_path) > 1 AND p.scope_path = subpath(c.scope_path, 0, nlevel(c.scope_path) - 1) WHERE c.snapshot_date = CAST(${day:sqlstring} AS date) AND c.scope_path = CAST(${scope:sqlstring} AS ltree);"},
+                  {"format": "table", "rawQuery": true, "editorMode": "code", "refId": "C", "rawSql": "SELECT p.maintenance_count AS \"Đơn vị cha: Đang bảo dưỡng\" FROM rpt.fleet_daily_rollup c JOIN rpt.fleet_daily_rollup p ON p.snapshot_date = c.snapshot_date AND nlevel(c.scope_path) > 1 AND p.scope_path = subpath(c.scope_path, 0, nlevel(c.scope_path) - 1) WHERE c.snapshot_date = CAST(${day:sqlstring} AS date) AND c.scope_path = CAST(${scope:sqlstring} AS ltree);"},
+                  {"format": "table", "rawQuery": true, "editorMode": "code", "refId": "D", "rawSql": "SELECT p.retired_count AS \"Đơn vị cha: Ngừng sử dụng\" FROM rpt.fleet_daily_rollup c JOIN rpt.fleet_daily_rollup p ON p.snapshot_date = c.snapshot_date AND nlevel(c.scope_path) > 1 AND p.scope_path = subpath(c.scope_path, 0, nlevel(c.scope_path) - 1) WHERE c.snapshot_date = CAST(${day:sqlstring} AS date) AND c.scope_path = CAST(${scope:sqlstring} AS ltree);"}
+                ],
+                "transformations": [{"id": "configFromData", "options": {"configRefId": "B", "mappings": [{"fieldName": "Đơn vị cha: Đang hoạt động", "handlerKey": "max"}], "applyTo": {"id": "byName", "options": "Đang hoạt động"}}}, {"id": "configFromData", "options": {"configRefId": "C", "mappings": [{"fieldName": "Đơn vị cha: Đang bảo dưỡng", "handlerKey": "max"}], "applyTo": {"id": "byName", "options": "Đang bảo dưỡng"}}}, {"id": "configFromData", "options": {"configRefId": "D", "mappings": [{"fieldName": "Đơn vị cha: Ngừng sử dụng", "handlerKey": "max"}], "applyTo": {"id": "byName", "options": "Ngừng sử dụng"}}}]
+              },
+              {
+                "datasource": {"type": "postgres", "uid": "PostgreSQL-B2B"},
+                "description": "Số bên cạnh thanh là số xe thực tế của đơn vị đang chọn. Với đơn vị con, độ dài thanh là phần trăm so với cùng chỉ số của đơn vị cha trực tiếp (vd. Cau Giay so với Xanh Ha Noi, Xanh Ha Noi so với Viet Nam): thanh đầy = bằng đơn vị cha. Viet Nam không có cấp cha nên các thanh chỉ so với nhau.",
+                "fieldConfig": {"defaults": {"color": {"mode": "palette-classic"}, "mappings": [], "noValue": "—", "unit": "suffix: xe", "decimals": 0, "min": 0}, "overrides": []},
+                "gridPos": {"h": 5, "w": 6, "x": 12, "y": 0},
                 "id": 3,
-                "title": "Gán driver",
-                "type": "stat",
-                "options": {
-                             "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false},
-                             "colorMode": "value",
-                             "graphMode": "none",
-                             "textMode": "value_and_name"
-                           },
+                "title": "Xe đã có / chưa có tài xế – ${scope:text}",
+                "type": "bargauge",
+                "options": {"orientation": "horizontal", "displayMode": "basic", "showUnfilled": true, "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}},
                 "targets": [
-                             {
-                               "format": "table",
-                               "rawQuery": true,
-                               "editorMode": "code",
-                               "refId": "A",
-                               "rawSql": "SELECT assigned_count AS \"Có driver\", unassigned_count AS \"Chưa có driver\" FROM rpt.fleet_daily_rollup WHERE snapshot_date = CAST(${day:sqlstring} AS date) AND scope_path = CAST(${scope:sqlstring} AS ltree);"
-                             }
-                           ]
+                  {"format": "table", "rawQuery": true, "editorMode": "code", "refId": "A", "rawSql": "SELECT c.assigned_count AS \"Đã có tài xế\", c.unassigned_count AS \"Chưa có tài xế\" FROM rpt.fleet_daily_rollup c WHERE c.snapshot_date = CAST(${day:sqlstring} AS date) AND c.scope_path = CAST(${scope:sqlstring} AS ltree);"},
+                  {"format": "table", "rawQuery": true, "editorMode": "code", "refId": "B", "rawSql": "SELECT p.assigned_count AS \"Đơn vị cha: Đã có tài xế\" FROM rpt.fleet_daily_rollup c JOIN rpt.fleet_daily_rollup p ON p.snapshot_date = c.snapshot_date AND nlevel(c.scope_path) > 1 AND p.scope_path = subpath(c.scope_path, 0, nlevel(c.scope_path) - 1) WHERE c.snapshot_date = CAST(${day:sqlstring} AS date) AND c.scope_path = CAST(${scope:sqlstring} AS ltree);"},
+                  {"format": "table", "rawQuery": true, "editorMode": "code", "refId": "C", "rawSql": "SELECT p.unassigned_count AS \"Đơn vị cha: Chưa có tài xế\" FROM rpt.fleet_daily_rollup c JOIN rpt.fleet_daily_rollup p ON p.snapshot_date = c.snapshot_date AND nlevel(c.scope_path) > 1 AND p.scope_path = subpath(c.scope_path, 0, nlevel(c.scope_path) - 1) WHERE c.snapshot_date = CAST(${day:sqlstring} AS date) AND c.scope_path = CAST(${scope:sqlstring} AS ltree);"}
+                ],
+                "transformations": [{"id": "configFromData", "options": {"configRefId": "B", "mappings": [{"fieldName": "Đơn vị cha: Đã có tài xế", "handlerKey": "max"}], "applyTo": {"id": "byName", "options": "Đã có tài xế"}}}, {"id": "configFromData", "options": {"configRefId": "C", "mappings": [{"fieldName": "Đơn vị cha: Chưa có tài xế", "handlerKey": "max"}], "applyTo": {"id": "byName", "options": "Chưa có tài xế"}}}]
               },
               {
                 "datasource": {"type": "postgres", "uid": "PostgreSQL-B2B"},
-                "fieldConfig": {
-                                 "defaults": {
-                                               "color": {"mode": "thresholds"},
-                                               "thresholds": {
-                                                               "mode": "absolute",
-                                                               "steps": [
-                                                                          {"color": "green", "value": null},
-                                                                          {"color": "red", "value": 1}
-                                                                        ]
-                                                             },
-                                               "mappings": []
-                                             },
-                                 "overrides": []
-                               },
-                "gridPos": {"h": 5, "w": 6, "x": 18, "y": 1},
+                "description": "Số bên cạnh thanh là số xe thực tế của đơn vị đang chọn. Với đơn vị con, độ dài thanh là phần trăm so với cùng chỉ số của đơn vị cha trực tiếp (vd. Cau Giay so với Xanh Ha Noi, Xanh Ha Noi so với Viet Nam): thanh đầy = bằng đơn vị cha. Viet Nam không có cấp cha nên các thanh chỉ so với nhau.",
+                "fieldConfig": {"defaults": {"color": {"mode": "palette-classic"}, "mappings": [], "noValue": "—", "unit": "suffix: xe", "decimals": 0, "min": 0}, "overrides": []},
+                "gridPos": {"h": 5, "w": 6, "x": 18, "y": 0},
                 "id": 4,
-                "title": "Xe chưa gán driver > 7 ngày",
-                "type": "stat",
-                "options": {
-                             "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false},
-                             "colorMode": "background",
-                             "graphMode": "none",
-                             "textMode": "value"
-                           },
+                "title": "Xe chưa có tài xế quá 7 ngày – ${scope:text}",
+                "type": "bargauge",
+                "options": {"orientation": "horizontal", "displayMode": "basic", "showUnfilled": true, "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}},
                 "targets": [
-                             {
-                               "format": "table",
-                               "rawQuery": true,
-                               "editorMode": "code",
-                               "refId": "A",
-                               "rawSql": "SELECT unassigned_over_7d AS value FROM rpt.fleet_daily_rollup WHERE snapshot_date = CAST(${day:sqlstring} AS date) AND scope_path = CAST(${scope:sqlstring} AS ltree);"
-                             }
-                           ]
+                  {"format": "table", "rawQuery": true, "editorMode": "code", "refId": "A", "rawSql": "SELECT c.unassigned_over_7d AS \"Chưa có tài xế quá 7 ngày\" FROM rpt.fleet_daily_rollup c WHERE c.snapshot_date = CAST(${day:sqlstring} AS date) AND c.scope_path = CAST(${scope:sqlstring} AS ltree);"},
+                  {"format": "table", "rawQuery": true, "editorMode": "code", "refId": "B", "rawSql": "SELECT p.unassigned_over_7d AS \"Đơn vị cha: Chưa có tài xế quá 7 ngày\" FROM rpt.fleet_daily_rollup c JOIN rpt.fleet_daily_rollup p ON p.snapshot_date = c.snapshot_date AND nlevel(c.scope_path) > 1 AND p.scope_path = subpath(c.scope_path, 0, nlevel(c.scope_path) - 1) WHERE c.snapshot_date = CAST(${day:sqlstring} AS date) AND c.scope_path = CAST(${scope:sqlstring} AS ltree);"}
+                ],
+                "transformations": [{"id": "configFromData", "options": {"configRefId": "B", "mappings": [{"fieldName": "Đơn vị cha: Chưa có tài xế quá 7 ngày", "handlerKey": "max"}], "applyTo": {"id": "byName", "options": "Chưa có tài xế quá 7 ngày"}}}]
               },
               {
                 "datasource": {"type": "postgres", "uid": "PostgreSQL-B2B"},
-                "description": "Chênh lệch tập vehicle_id giữa snapshot D và D-1 / D-7. Trống = chưa có snapshot mốc (NULL), khác với 0.",
+                "description": "So danh sách xe ngày đang xem với 1 ngày trước và 7 ngày trước. Ô trống nghĩa là chưa có số liệu của ngày để so (khác với 0 xe).",
                 "fieldConfig": {
                                  "defaults": {
                                                "color": {"mode": "fixed", "fixedColor": "text"},
@@ -131,9 +82,9 @@
                                              },
                                  "overrides": []
                                },
-                "gridPos": {"h": 5, "w": 12, "x": 0, "y": 6},
+                "gridPos": {"h": 5, "w": 12, "x": 0, "y": 5},
                 "id": 5,
-                "title": "Biến động xe (thêm / bớt)",
+                "title": "Xe tăng / giảm",
                 "type": "stat",
                 "options": {
                              "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false},
@@ -147,18 +98,18 @@
                                "rawQuery": true,
                                "editorMode": "code",
                                "refId": "A",
-                               "rawSql": "SELECT added_1d AS \"Thêm 1 ngày\", removed_1d AS \"Bớt 1 ngày\", added_7d AS \"Thêm 7 ngày\", removed_7d AS \"Bớt 7 ngày\" FROM rpt.fleet_daily_rollup WHERE snapshot_date = CAST(${day:sqlstring} AS date) AND scope_path = CAST(${scope:sqlstring} AS ltree);"
+                               "rawSql": "SELECT added_1d AS \"Thêm so với hôm trước\", removed_1d AS \"Bớt so với hôm trước\", added_7d AS \"Thêm so với 7 ngày trước\", removed_7d AS \"Bớt so với 7 ngày trước\" FROM rpt.fleet_daily_rollup WHERE snapshot_date = CAST(${day:sqlstring} AS date) AND scope_path = CAST(${scope:sqlstring} AS ltree);"
                              }
                            ]
               },
               {
                 "datasource": {"type": "postgres", "uid": "PostgreSQL-B2B"},
-                "description": "Decision 006 §5.1: fleet.total_vehicles phải bằng telemetry.vehicles_total cùng ngày/scope. Lệch khác 0, hoặc thiếu dòng telemetry, là lỗi đối chiếu J1–J2.",
+                "description": "Số xe trong báo cáo đội xe phải bằng số xe trong báo cáo dữ liệu thiết bị cùng ngày, cùng đơn vị (decision 006 §5.1). Chênh lệch khác 0, hoặc thiếu số liệu thiết bị, là lỗi đối chiếu J1–J2.",
                 "fieldConfig": {
                                  "defaults": {"mappings": [], "custom": {"align": "center"}},
                                  "overrides": [
                                                 {
-                                                  "matcher": {"id": "byName", "options": "Lệch"},
+                                                  "matcher": {"id": "byName", "options": "Chênh lệch"},
                                                   "properties": [
                                                                   {
                                                                     "id": "custom.cellOptions",
@@ -172,7 +123,7 @@
                                                                                  "options": {
                                                                                               "match": "null",
                                                                                               "result": {
-                                                                                                          "text": "Thiếu telemetry",
+                                                                                                          "text": "Thiếu số liệu thiết bị",
                                                                                                           "color": "red",
                                                                                                           "index": 0
                                                                                                         }
@@ -197,9 +148,9 @@
                                                 }
                                               ]
                                },
-                "gridPos": {"h": 5, "w": 12, "x": 12, "y": 6},
+                "gridPos": {"h": 5, "w": 12, "x": 12, "y": 5},
                 "id": 6,
-                "title": "Đối chiếu J1–J2 (Fleet vs Telemetry)",
+                "title": "Đối chiếu số xe: báo cáo đội xe và dữ liệu thiết bị",
                 "type": "table",
                 "targets": [
                              {
@@ -207,52 +158,36 @@
                                "rawQuery": true,
                                "editorMode": "code",
                                "refId": "A",
-                               "rawSql": "SELECT f.total_vehicles AS \"Fleet total_vehicles\", t.vehicles_total AS \"Telemetry vehicles_total\", ABS(f.total_vehicles - t.vehicles_total) AS \"Lệch\" FROM rpt.fleet_daily_rollup f LEFT JOIN rpt.telemetry_daily_rollup t ON t.snapshot_date = f.snapshot_date AND t.scope_path = f.scope_path WHERE f.snapshot_date = CAST(${day:sqlstring} AS date) AND f.scope_path = CAST(${scope:sqlstring} AS ltree);"
+                               "rawSql": "SELECT f.total_vehicles AS \"Số xe (báo cáo đội xe)\", t.vehicles_total AS \"Số xe (dữ liệu thiết bị)\", ABS(f.total_vehicles - t.vehicles_total) AS \"Chênh lệch\" FROM rpt.fleet_daily_rollup f LEFT JOIN rpt.telemetry_daily_rollup t ON t.snapshot_date = f.snapshot_date AND t.scope_path = f.scope_path WHERE f.snapshot_date = CAST(${day:sqlstring} AS date) AND f.scope_path = CAST(${scope:sqlstring} AS ltree);"
                              }
                            ]
               },
               {
                 "datasource": {"type": "postgres", "uid": "PostgreSQL-B2B"},
-                "fieldConfig": {
-                                 "defaults": {
-                                               "color": {"mode": "palette-classic"},
-                                               "custom": {
-                                                           "drawStyle": "line",
-                                                           "lineWidth": 2,
-                                                           "pointSize": 4,
-                                                           "showPoints": "always",
-                                                           "spanNulls": false
-                                                         },
-                                               "mappings": []
-                                             },
-                                 "overrides": []
-                               },
-                "gridPos": {"h": 8, "w": 24, "x": 0, "y": 11},
+                "fieldConfig": {"defaults": {"color": {"mode": "palette-classic"}, "custom": {"drawStyle": "line", "lineInterpolation": "linear", "lineWidth": 2, "fillOpacity": 0, "pointSize": 5, "showPoints": "always", "spanNulls": false, "axisPlacement": "auto"}, "unit": "none", "decimals": 0, "mappings": []}, "overrides": [{"matcher": {"id": "byName", "options": "Ngày"}, "properties": [{"id": "unit", "value": "time:DD/MM"}]}]},
+                "gridPos": {"h": 9, "w": 24, "x": 0, "y": 10},
                 "id": 7,
-                "description": "30 ngày tới $day; trục ngày dạng category, độc lập time picker của dashboard.",
-                "title": "Xu hướng 30 ngày tới $day",
-                "type": "barchart",
-                "options": {"orientation": "vertical", "xField": "Ngày", "stacking": "none", "showValue": "never", "xTickLabelRotation": -45,
-                             "legend": {"displayMode": "list", "placement": "bottom", "showLegend": true},
-                             "tooltip": {"mode": "multi"}
-                           },
+                "description": "30 ngày kết thúc tại ngày đang xem, của đúng đơn vị đang chọn. Trục ngày lấy từ dữ liệu nên không phụ thuộc bộ chọn thời gian của dashboard. Ngày chưa có số liệu để trống, đường bị ngắt tại đó.",
+                "title": "Xu hướng 30 ngày đến $day",
+                "type": "trend",
+                "options": {"xField": "Ngày", "legend": {"displayMode": "list", "placement": "bottom", "showLegend": true}, "tooltip": {"mode": "multi", "sort": "none"}},
                 "targets": [
                              {
                                "format": "table",
                                "rawQuery": true,
                                "editorMode": "code",
                                "refId": "A",
-                               "rawSql": "SELECT snapshot_date::text AS \"Ngày\", total_vehicles AS \"Tổng xe\", unassigned_count AS \"Chưa có driver\", unassigned_over_7d AS \"Chưa có driver > 7 ngày\" FROM rpt.fleet_daily_rollup WHERE scope_path = CAST(${scope:sqlstring} AS ltree) AND snapshot_date BETWEEN CAST(${day:sqlstring} AS date) - 29 AND CAST(${day:sqlstring} AS date) ORDER BY 1;"
+                               "rawSql": "SELECT CAST(EXTRACT(EPOCH FROM d.day) * 1000 AS bigint) AS \"Ngày\", r.total_vehicles AS \"Tổng số xe\", r.unassigned_count AS \"Xe chưa có tài xế\", r.unassigned_over_7d AS \"Xe chưa có tài xế quá 7 ngày\" FROM generate_series(CAST(CAST(${day:sqlstring} AS date) - 29 AS timestamp), CAST(CAST(${day:sqlstring} AS date) AS timestamp), interval '1 day') AS d(day) LEFT JOIN rpt.fleet_daily_rollup r ON r.snapshot_date = CAST(d.day AS date) AND r.scope_path = CAST(${scope:sqlstring} AS ltree) ORDER BY 1;"
                              }
                            ]
               },
               {
                 "datasource": {"type": "postgres", "uid": "PostgreSQL-B2B"},
-                "description": "Scope đang chọn và mọi scope con (scope_path <@ scope). Không cộng cha/con với nhau.",
-                "fieldConfig": {"defaults": {"mappings": [], "noValue": "—"}, "overrides": []},
+                "description": "Đơn vị đang chọn và mọi đơn vị con (thụt lề theo cấp). Số của đơn vị cha đã gồm các đơn vị con, không cộng các dòng với nhau. Cột % so với đơn vị cha trực tiếp của từng dòng.",
+                "fieldConfig": {"defaults": {"mappings": [], "noValue": "—"}, "overrides": [{"matcher": {"id": "byRegexp", "options": "^%"}, "properties": [{"id": "unit", "value": "percent"}, {"id": "decimals", "value": 1}]}]},
                 "gridPos": {"h": 8, "w": 24, "x": 0, "y": 19},
                 "id": 8,
-                "title": "Theo scope con",
+                "title": "Chi tiết theo đơn vị con",
                 "type": "table",
                 "targets": [
                              {
@@ -260,17 +195,17 @@
                                "rawQuery": true,
                                "editorMode": "code",
                                "refId": "A",
-                               "rawSql": "SELECT CAST(scope_path AS text) AS scope_path, total_vehicles, operational_count, maintenance_count, retired_count, assigned_count, unassigned_count, unassigned_over_7d, added_1d, removed_1d, added_7d, removed_7d FROM rpt.fleet_daily_rollup WHERE snapshot_date = CAST(${day:sqlstring} AS date) AND scope_path <@ CAST(${scope:sqlstring} AS ltree) ORDER BY scope_path;"
+                               "rawSql": "SELECT repeat('— ', nlevel(r.scope_path) - nlevel(CAST(${scope:sqlstring} AS ltree))) || COALESCE(t.display_name, CAST(r.scope_path AS text)) AS \"Đơn vị\", r.total_vehicles AS \"Tổng số xe\", ROUND(100.0 * r.total_vehicles / NULLIF(p.total_vehicles, 0), 1) AS \"% xe so với đơn vị cha\", r.total_drivers AS \"Tổng số tài xế\", ROUND(100.0 * r.total_drivers / NULLIF(p.total_drivers, 0), 1) AS \"% tài xế so với đơn vị cha\", r.operational_count AS \"Đang hoạt động\", r.maintenance_count AS \"Đang bảo dưỡng\", r.retired_count AS \"Ngừng sử dụng\", r.assigned_count AS \"Đã có tài xế\", r.unassigned_count AS \"Chưa có tài xế\", r.unassigned_over_7d AS \"Chưa có tài xế quá 7 ngày\", r.added_1d AS \"Thêm so với hôm trước\", r.removed_1d AS \"Bớt so với hôm trước\", r.added_7d AS \"Thêm so với 7 ngày trước\", r.removed_7d AS \"Bớt so với 7 ngày trước\" FROM rpt.fleet_daily_rollup r LEFT JOIN rpt.dim_tenant t ON t.tenant_path = r.scope_path LEFT JOIN rpt.fleet_daily_rollup p ON p.snapshot_date = r.snapshot_date AND nlevel(r.scope_path) > 1 AND p.scope_path = subpath(r.scope_path, 0, nlevel(r.scope_path) - 1) WHERE r.snapshot_date = CAST(${day:sqlstring} AS date) AND r.scope_path <@ CAST(${scope:sqlstring} AS ltree) ORDER BY r.scope_path;"
                              }
                            ]
               },
               {
                 "datasource": {"type": "postgres", "uid": "PostgreSQL-B2B"},
-                "description": "Tổ chức có cây tenant giao với scope đang chọn. Tổ chức chưa gắn tenant gốc (root_tenant_path NULL, vd. org 13 Mai Linh) chỉ hiện khi chọn scope quốc gia (vn). logged_in_7d_count trống = nguồn chưa có last_login_at (decision 005).",
+                "description": "Tổ chức có cây đơn vị giao với đơn vị đang chọn. Tổ chức chưa gắn đơn vị gốc (vd. org 13 Mai Linh) chỉ hiện khi chọn cấp quốc gia. Cột \"Đăng nhập trong 7 ngày qua\" trống vì nguồn chưa có thời điểm đăng nhập cuối (decision 005).",
                 "fieldConfig": {"defaults": {"mappings": [], "noValue": "—"}, "overrides": []},
-                "gridPos": {"h": 6, "w": 24, "x": 0, "y": 28},
+                "gridPos": {"h": 6, "w": 24, "x": 0, "y": 27},
                 "id": 9,
-                "title": "Tổ chức tại $day",
+                "title": "Tổ chức ngày $day",
                 "type": "table",
                 "targets": [
                              {
@@ -278,17 +213,17 @@
                                "rawQuery": true,
                                "editorMode": "code",
                                "refId": "A",
-                               "rawSql": "SELECT display_name, CAST(root_tenant_path AS text) AS root_tenant_path, tenant_count, branch_count, vehicle_count, driver_count, user_count, active_user_count, never_logged_in_count, logged_in_7d_count FROM rpt.org_daily_snapshot WHERE snapshot_date = CAST(${day:sqlstring} AS date) AND (root_tenant_path <@ CAST(${scope:sqlstring} AS ltree) OR CAST(${scope:sqlstring} AS ltree) <@ root_tenant_path OR (root_tenant_path IS NULL AND country_code = ${scope:sqlstring})) ORDER BY display_name;"
+                               "rawSql": "SELECT o.display_name AS \"Tổ chức\", COALESCE(t.display_name, 'Chưa gắn đơn vị') AS \"Đơn vị gốc\", o.tenant_count AS \"Số đơn vị\", o.branch_count AS \"Số chi nhánh\", o.vehicle_count AS \"Số xe\", o.driver_count AS \"Số tài xế\", o.user_count AS \"Số người dùng\", o.active_user_count AS \"Người dùng đang hoạt động\", o.never_logged_in_count AS \"Chưa từng đăng nhập\", o.logged_in_7d_count AS \"Đăng nhập trong 7 ngày qua\" FROM rpt.org_daily_snapshot o LEFT JOIN rpt.dim_tenant t ON t.tenant_path = o.root_tenant_path WHERE o.snapshot_date = CAST(${day:sqlstring} AS date) AND (o.root_tenant_path <@ CAST(${scope:sqlstring} AS ltree) OR CAST(${scope:sqlstring} AS ltree) <@ o.root_tenant_path OR (o.root_tenant_path IS NULL AND o.country_code = ${scope:sqlstring})) ORDER BY o.display_name;"
                              }
                            ]
               },
               {
                 "datasource": {"type": "postgres", "uid": "PostgreSQL-B2B"},
-                "description": "Mỗi lần chạy lại một ngày tạo run mới; dòng rpt.* mang job_run_id của lần SUCCESS cuối.",
-                "fieldConfig": {"defaults": {"mappings": []}, "overrides": []},
-                "gridPos": {"h": 8, "w": 24, "x": 0, "y": 35},
+                "description": "Mỗi lần chạy lại một ngày tạo một lần chạy mới; số liệu báo cáo lấy từ lần chạy thành công cuối cùng.",
+                "fieldConfig": {"defaults": {"mappings": [], "noValue": "—"}, "overrides": [{"matcher": {"id": "byName", "options": "Thời gian chạy"}, "properties": [{"id": "unit", "value": "ms"}]}, {"matcher": {"id": "byName", "options": "Trạng thái"}, "properties": [{"id": "custom.cellOptions", "value": {"type": "color-text"}}, {"id": "mappings", "value": [{"type": "value", "options": {"SUCCESS": {"text": "Thành công", "color": "green", "index": 0}, "FAILED": {"text": "Thất bại", "color": "red", "index": 1}, "RUNNING": {"text": "Đang chạy", "color": "blue", "index": 2}}}]}]}, {"matcher": {"id": "byName", "options": "Công việc"}, "properties": [{"id": "mappings", "value": [{"type": "value", "options": {"vehicle_daily_snapshot": {"text": "Chụp dữ liệu xe theo ngày", "index": 0}, "fleet_vehicle_snapshot": {"text": "Chụp dữ liệu xe theo ngày", "index": 1}, "fleet_daily_rollup": {"text": "Tổng hợp đội xe theo ngày", "index": 2}, "mv_fleet_trend_refresh": {"text": "Làm mới xu hướng đội xe", "index": 3}, "org_daily_snapshot": {"text": "Chụp dữ liệu tổ chức theo ngày", "index": 4}, "user_daily_snapshot": {"text": "Chụp dữ liệu người dùng theo ngày", "index": 5}, "telemetry_daily_snapshot": {"text": "Chụp dữ liệu thiết bị theo ngày", "index": 6}, "telemetry_daily_rollup": {"text": "Tổng hợp dữ liệu thiết bị theo ngày", "index": 7}, "request_hourly_rollup": {"text": "Tổng hợp request theo giờ", "index": 8}}}]}]}]},
+                "gridPos": {"h": 8, "w": 24, "x": 0, "y": 33},
                 "id": 10,
-                "title": "ops.job_run_log tại $day",
+                "title": "Lịch sử chạy job tổng hợp ngày $day",
                 "type": "table",
                 "targets": [
                              {
@@ -296,7 +231,7 @@
                                "rawQuery": true,
                                "editorMode": "code",
                                "refId": "A",
-                               "rawSql": "SELECT started_at, job_name, status, duration_ms, records_processed, CAST(run_id AS text) AS run_id, error_message FROM ops.job_run_log WHERE target_date = CAST(${day:sqlstring} AS date) ORDER BY started_at DESC LIMIT 50;"
+                               "rawSql": "SELECT started_at AS \"Bắt đầu lúc\", job_name AS \"Công việc\", status AS \"Trạng thái\", duration_ms AS \"Thời gian chạy\", records_processed AS \"Số bản ghi xử lý\", CAST(run_id AS text) AS \"Mã lần chạy\", error_message AS \"Lỗi\" FROM ops.job_run_log WHERE target_date = CAST(${day:sqlstring} AS date) ORDER BY started_at DESC LIMIT 50;"
                              }
                            ]
               }
@@ -309,7 +244,7 @@
                   "list": [
                             {
                               "name": "day",
-                              "label": "Ngày (snapshot_date)",
+                              "label": "Ngày báo cáo",
                               "type": "query",
                               "datasource": {"type": "postgres", "uid": "PostgreSQL-B2B"},
                               "query": "SELECT DISTINCT CAST(snapshot_date AS text) FROM rpt.fleet_daily_rollup ORDER BY 1 DESC",
@@ -322,12 +257,12 @@
                             },
                             {
                               "name": "scope",
-                              "label": "Scope",
+                              "label": "Đơn vị",
                               "type": "query",
                               "datasource": {"type": "postgres", "uid": "PostgreSQL-B2B"},
-                              "query": "SELECT CAST(tenant_path AS text) FROM rpt.dim_tenant ORDER BY tenant_path",
-                              "definition": "SELECT CAST(tenant_path AS text) FROM rpt.dim_tenant ORDER BY tenant_path",
-                              "current": {"selected": true, "text": "vn.xanh_ha_noi", "value": "vn.xanh_ha_noi"},
+                              "query": "SELECT display_name AS __text, CAST(tenant_path AS text) AS __value FROM rpt.dim_tenant ORDER BY tenant_path",
+                              "definition": "SELECT display_name AS __text, CAST(tenant_path AS text) AS __value FROM rpt.dim_tenant ORDER BY tenant_path",
+                              "current": {"selected": true, "text": "Xanh Ha Noi", "value": "vn.xanh_ha_noi"},
                               "refresh": 1,
                               "includeAll": false,
                               "multi": false,
@@ -335,10 +270,10 @@
                             }
                           ]
                 },
-  "time": {"from": "2026-08-24T00:00:00.000Z", "to": "2026-09-23T00:00:00.000Z"},
-  "timepicker": {},
+  "time": {"from": "now-30d", "to": "now"},
+  "timepicker": {"hidden": true},
   "timezone": "Asia/Ho_Chi_Minh",
-  "title": "B2B Portal - Fleet & Organization Overview",
+  "title": "B2B Portal - Tổng quan đội xe và tổ chức",
   "uid": "b2b-fleet-overview",
-  "version": 2
+  "version": 4
 }
