@@ -12,21 +12,23 @@
       "fieldConfig": {
         "defaults": {
           "color": { "mode": "thresholds" },
-          "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "red", "value": 1 }] }
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "red", "value": 1 }] },
+          "noValue": "Không có dữ liệu"
         },
         "overrides": []
       },
       "gridPos": { "h": 5, "w": 8, "x": 0, "y": 0 },
       "id": 1,
-      "title": "Open Error Cases",
+      "title": "Vụ việc đang mở có phát sinh trong khoảng chọn",
       "type": "stat",
       "targets": [
         {
           "format": "table",
-          "rawSql": "SELECT COUNT(*) AS value FROM ops.error_case WHERE tenant_path <@ ${scope:sqlstring}::ltree AND status NOT IN ('RESOLVED', 'WONT_FIX');",
+          "rawSql": "SELECT count(*) AS value FROM ops.error_case WHERE tenant_path <@ ${scope:sqlstring}::ltree AND last_seen_at >= $__timeFrom()::timestamptz AND last_seen_at < $__timeTo()::timestamptz AND status NOT IN ('RESOLVED','WONT_FIX')",
           "refId": "A"
         }
-      ]
+      ],
+      "description": "Trạng thái hiện tại; lọc lần xuất hiện cuối trong khoảng chọn. Không tái dựng trạng thái trong quá khứ."
     },
     {
       "datasource": { "type": "postgres", "uid": "PostgreSQL-B2B" },
@@ -34,19 +36,19 @@
         "defaults": {
           "color": { "mode": "thresholds" },
           "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 1 }, { "color": "red", "value": 5 }] },
-          "unit": "percent", "noValue": "No data"
+          "unit": "percent", "noValue": "Không có dữ liệu"
         },
         "overrides": []
       },
       "gridPos": { "h": 5, "w": 8, "x": 8, "y": 0 },
       "id": 2,
-      "description": "Không có request: No data. Có request không lỗi: 0%. Demo có component demo-request-log.",
-      "title": "Overall Error Rate ($day, +07)",
+      "description": "Số yêu cầu lỗi / tổng yêu cầu trong khoảng chọn. Không có yêu cầu: không có dữ liệu; có yêu cầu nhưng không lỗi: 0%.",
+      "title": "Tỷ lệ yêu cầu lỗi",
       "type": "stat",
       "targets": [
         {
           "format": "table",
-          "rawSql": "SELECT ROUND(count(*) FILTER (WHERE outcome != 'SUCCESS')::numeric * 100 / NULLIF(count(*),0),2) AS value FROM ops.request_log WHERE occurred_at >= (${day:sqlstring}::date::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh') AND occurred_at < ((${day:sqlstring}::date + 1)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh') AND tenant_path <@ ${scope:sqlstring}::ltree;",
+          "rawSql": "SELECT round(count(*) FILTER (WHERE outcome != 'SUCCESS')::numeric * 100 / nullif(count(*),0),2) AS value FROM ops.request_log WHERE occurred_at >= $__timeFrom()::timestamptz AND occurred_at < $__timeTo()::timestamptz AND tenant_path <@ ${scope:sqlstring}::ltree",
           "refId": "A"
         }
       ]
@@ -56,41 +58,50 @@
       "fieldConfig": {
         "defaults": {
           "color": { "mode": "thresholds" },
-          "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "red", "value": 100 }] }
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "red", "value": 100 }] },
+          "noValue": "Không có dữ liệu"
         },
         "overrides": []
       },
       "gridPos": { "h": 5, "w": 8, "x": 16, "y": 0 },
       "id": 3,
-      "title": "Spike 02:00 Errors Detected ($day, +07)",
+      "title": "Số yêu cầu lỗi lúc 02:00–02:59 (+07)",
       "type": "stat",
       "targets": [
         {
           "format": "table",
-          "rawSql": "SELECT count(*) AS value FROM ops.request_log WHERE occurred_at >= (${day:sqlstring}::date::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh') AND occurred_at < ((${day:sqlstring}::date + 1)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh') AND tenant_path <@ ${scope:sqlstring}::ltree AND EXTRACT(HOUR FROM occurred_at AT TIME ZONE 'Asia/Ho_Chi_Minh') = 2 AND outcome != 'SUCCESS';",
+          "rawSql": "SELECT count(*) AS value FROM ops.request_log WHERE occurred_at >= $__timeFrom()::timestamptz AND occurred_at < $__timeTo()::timestamptz AND tenant_path <@ ${scope:sqlstring}::ltree AND EXTRACT(HOUR FROM occurred_at AT TIME ZONE 'Asia/Ho_Chi_Minh') = 2 AND outcome != 'SUCCESS'",
           "refId": "A"
         }
-      ]
+      ],
+      "description": "Cộng các giờ 02:00–02:59 giao với khoảng chọn, theo múi giờ Việt Nam."
     },
     {
       "datasource": { "type": "postgres", "uid": "PostgreSQL-B2B" },
       "fieldConfig": {
         "defaults": {
           "color": { "mode": "palette-classic" },
-          "custom": { "drawStyle": "line", "lineInterpolation": "smooth" }
+          "custom": { "drawStyle": "line", "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "always",
+            "spanNulls": false,
+            "pointSize": 4 },
+          "noValue": "Không có dữ liệu",
+          "unit": "ms"
         },
         "overrides": []
       },
-      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 5 },
+      "gridPos": { "h": 9, "w": 24, "x": 0, "y": 5 },
       "id": 4,
-      "description": "Theo giờ +07 của $day; không phụ thuộc time picker. SQL tính từ ops.request_log.",
-      "title": "Hourly Request Latency Percentiles (p50, p95, p99)",
-      "type": "barchart",
-      "options": {"orientation": "vertical", "xField": "hour", "stacking": "none", "showValue": "never", "xTickLabelRotation": -45},
+      "description": "Đường nối các điểm dữ liệu, không tô cột. Tự chọn khoảng gom từ 1 giờ trở lên, tối đa khoảng 96 điểm: 24 giờ → 1 giờ, 7 ngày → 2 giờ, 30 ngày → 8 giờ. Zoom để xem chi tiết theo giờ. Không có mẫu: NULL và ngắt đường; không nối qua ngày trống. Percentile tính trực tiếp từ request gốc; tỷ lệ = tổng lỗi / tổng yêu cầu trong từng khoảng, không lấy trung bình các tỷ lệ.",
+      "title": "Độ trễ yêu cầu (p50, p95, p99) — độ phân giải tự động",
+      "type": "timeseries",
+      "options": {"legend": {"displayMode": "list", "placement": "bottom", "showLegend": true}, "tooltip": {"mode": "multi", "sort": "none"}},
       "targets": [
         {
-          "format": "table",
-          "rawSql": "SELECT to_char(occurred_at AT TIME ZONE 'Asia/Ho_Chi_Minh','HH24:00') AS hour, percentile_cont(0.50) WITHIN GROUP (ORDER BY duration_ms) AS p50, percentile_cont(0.95) WITHIN GROUP (ORDER BY duration_ms) AS p95, percentile_cont(0.99) WITHIN GROUP (ORDER BY duration_ms) AS p99 FROM ops.request_log WHERE occurred_at >= (${day:sqlstring}::date::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh') AND occurred_at < ((${day:sqlstring}::date + 1)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh') AND tenant_path <@ ${scope:sqlstring}::ltree GROUP BY 1 ORDER BY 1;",
+          "format": "time_series",
+          "rawSql": "WITH bounds AS (SELECT $__timeFrom()::timestamptz AS lo,$__timeTo()::timestamptz AS hi, make_interval(hours => greatest(1,ceil(extract(epoch FROM ($__timeTo()::timestamptz-$__timeFrom()::timestamptz))/3600/96)::int)) AS step), buckets AS (SELECT generate_series(date_bin(step,lo,'2000-01-01T00:00:00+07'::timestamptz),date_bin(step,hi-interval '1 microsecond','2000-01-01T00:00:00+07'::timestamptz),step) AS bucket FROM bounds WHERE lo < hi), metrics AS (SELECT date_bin(b.step,occurred_at,'2000-01-01T00:00:00+07'::timestamptz) AS bucket,percentile_cont(0.5) WITHIN GROUP (ORDER BY duration_ms) AS p50, percentile_cont(0.95) WITHIN GROUP (ORDER BY duration_ms) AS p95, percentile_cont(0.99) WITHIN GROUP (ORDER BY duration_ms) AS p99 FROM ops.request_log CROSS JOIN bounds b WHERE occurred_at >= b.lo AND occurred_at < b.hi AND tenant_path <@ ${scope:sqlstring}::ltree GROUP BY 1) SELECT greatest(s.bucket,b.lo) AS time,m.p50, m.p95, m.p99 FROM buckets s CROSS JOIN bounds b LEFT JOIN metrics m ON m.bucket=s.bucket ORDER BY 1",
           "refId": "A"
         }
       ]
@@ -100,67 +111,103 @@
       "fieldConfig": {
         "defaults": {
           "color": { "mode": "palette-classic" },
-          "custom": { "drawStyle": "bars" }
+          "custom": { "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "always",
+            "spanNulls": false,
+            "pointSize": 4 },
+          "noValue": "Không có dữ liệu",
+          "unit": "short"
         },
-        "overrides": []
+        "overrides": [{"matcher": {"id": "byName", "options": "error_count"}, "properties": [{"id": "displayName", "value": "Tổng lỗi"}]}, {"matcher": {"id": "byName", "options": "client_error_4xx"}, "properties": [{"id": "displayName", "value": "Lỗi phía khách (4xx)"}]}, {"matcher": {"id": "byName", "options": "server_error_5xx"}, "properties": [{"id": "displayName", "value": "Lỗi máy chủ (5xx)"}]}, {"matcher": {"id": "byName", "options": "timeout_count"}, "properties": [{"id": "displayName", "value": "Quá thời gian chờ"}]}]
       },
-      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 5 },
+      "gridPos": { "h": 9, "w": 24, "x": 0, "y": 14 },
       "id": 5,
-      "description": "Theo giờ +07 của $day; không phụ thuộc time picker. SQL tính từ ops.request_log.",
-      "title": "Hourly Error Volume & 02:00 Spike Breakdown",
-      "type": "barchart",
-      "options": {"orientation": "vertical", "xField": "hour", "stacking": "none", "showValue": "never", "xTickLabelRotation": -45},
+      "description": "Đường nối các điểm dữ liệu, không tô cột. Tự chọn khoảng gom từ 1 giờ trở lên, tối đa khoảng 96 điểm: 24 giờ → 1 giờ, 7 ngày → 2 giờ, 30 ngày → 8 giờ. Zoom để xem chi tiết theo giờ. Không có mẫu: NULL và ngắt đường; không nối qua ngày trống. Percentile tính trực tiếp từ request gốc; tỷ lệ = tổng lỗi / tổng yêu cầu trong từng khoảng, không lấy trung bình các tỷ lệ.",
+      "title": "Số yêu cầu lỗi theo thời gian và phân loại lỗi",
+      "type": "timeseries",
+      "options": {"legend": {"displayMode": "list", "placement": "bottom", "showLegend": true}, "tooltip": {"mode": "multi", "sort": "none"}},
       "targets": [
         {
-          "format": "table",
-          "rawSql": "SELECT to_char(occurred_at AT TIME ZONE 'Asia/Ho_Chi_Minh','HH24:00') AS hour, count(*) FILTER (WHERE outcome != 'SUCCESS') AS error_count, count(*) FILTER (WHERE outcome = 'CLIENT_ERROR') AS client_error_4xx, count(*) FILTER (WHERE outcome = 'SERVER_ERROR') AS server_error_5xx, count(*) FILTER (WHERE outcome = 'TIMEOUT') AS timeout_count FROM ops.request_log WHERE occurred_at >= (${day:sqlstring}::date::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh') AND occurred_at < ((${day:sqlstring}::date + 1)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh') AND tenant_path <@ ${scope:sqlstring}::ltree GROUP BY 1 ORDER BY 1;",
+          "format": "time_series",
+          "rawSql": "WITH bounds AS (SELECT $__timeFrom()::timestamptz AS lo,$__timeTo()::timestamptz AS hi, make_interval(hours => greatest(1,ceil(extract(epoch FROM ($__timeTo()::timestamptz-$__timeFrom()::timestamptz))/3600/96)::int)) AS step), buckets AS (SELECT generate_series(date_bin(step,lo,'2000-01-01T00:00:00+07'::timestamptz),date_bin(step,hi-interval '1 microsecond','2000-01-01T00:00:00+07'::timestamptz),step) AS bucket FROM bounds WHERE lo < hi), metrics AS (SELECT date_bin(b.step,occurred_at,'2000-01-01T00:00:00+07'::timestamptz) AS bucket,count(*) FILTER (WHERE outcome != 'SUCCESS') AS error_count, count(*) FILTER (WHERE outcome = 'CLIENT_ERROR') AS client_error_4xx, count(*) FILTER (WHERE outcome = 'SERVER_ERROR') AS server_error_5xx, count(*) FILTER (WHERE outcome = 'TIMEOUT') AS timeout_count FROM ops.request_log CROSS JOIN bounds b WHERE occurred_at >= b.lo AND occurred_at < b.hi AND tenant_path <@ ${scope:sqlstring}::ltree GROUP BY 1) SELECT greatest(s.bucket,b.lo) AS time,m.error_count, m.client_error_4xx, m.server_error_5xx, m.timeout_count FROM buckets s CROSS JOIN bounds b LEFT JOIN metrics m ON m.bucket=s.bucket ORDER BY 1",
           "refId": "A"
         }
       ]
     },
     {
       "datasource": { "type": "postgres", "uid": "PostgreSQL-B2B" },
-      "fieldConfig": { "defaults": { "color": { "mode": "palette-classic" }, "mappings": [] }, "overrides": [] },
-      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 13 },
+      "fieldConfig": { "defaults": { "color": { "mode": "palette-classic" }, "mappings": [],
+          "noValue": "Không có dữ liệu",
+          "decimals": 0 }, "overrides": [{"matcher": {"id": "byName", "options": "Mới"}, "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": "blue"}}]}, {"matcher": {"id": "byName", "options": "Đã tiếp nhận"}, "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": "purple"}}]}, {"matcher": {"id": "byName", "options": "Đang xử lý"}, "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": "orange"}}]}, {"matcher": {"id": "byName", "options": "Đã giải quyết"}, "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": "green"}}]}, {"matcher": {"id": "byName", "options": "Không xử lý"}, "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": "gray"}}]}, {"matcher": {"id": "byName", "options": "Mở lại"}, "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": "red"}}]}] },
+      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 23 },
       "id": 6,
-      "title": "Action List: Cases by Status",
+      "title": "Vụ việc theo trạng thái hiện tại",
       "type": "piechart",
       "targets": [
         {
           "format": "table",
-          "rawSql": "SELECT status, COUNT(*) AS case_count FROM ops.error_case WHERE tenant_path <@ ${scope:sqlstring}::ltree GROUP BY status;",
+          "rawSql": "SELECT count(*) FILTER (WHERE status = 'NEW') AS \"Mới\", count(*) FILTER (WHERE status = 'ACKNOWLEDGED') AS \"Đã tiếp nhận\", count(*) FILTER (WHERE status = 'IN_PROGRESS') AS \"Đang xử lý\", count(*) FILTER (WHERE status = 'RESOLVED') AS \"Đã giải quyết\", count(*) FILTER (WHERE status = 'WONT_FIX') AS \"Không xử lý\", count(*) FILTER (WHERE status = 'REOPENED') AS \"Mở lại\" FROM ops.error_case WHERE tenant_path <@ ${scope:sqlstring}::ltree AND last_seen_at >= $__timeFrom()::timestamptz AND last_seen_at < $__timeTo()::timestamptz",
           "refId": "A"
         }
-      ]
+      ],
+      "description": "Trạng thái hiện tại; lọc lần xuất hiện cuối trong khoảng chọn. Không tái dựng trạng thái trong quá khứ. Mỗi trạng thái có màu cố định; chỉ có một trạng thái có dữ liệu thì hình tròn có một màu. Chú giải ghi tên trạng thái; số đếm chính xác xem tooltip. Không gắn nhãn phần trăm làm tròn 99,9% thành 100%.",
+      "options": {"pieType": "donut", "displayLabels": [], "legend": {"displayMode": "list", "placement": "right", "showLegend": true, "values": []}, "reduceOptions": {"values": false, "calcs": ["lastNotNull"], "fields": "/./"}}
     },
     {
       "datasource": { "type": "postgres", "uid": "PostgreSQL-B2B" },
-      "fieldConfig": { "defaults": { "color": { "mode": "palette-classic" }, "mappings": [] }, "overrides": [] },
-      "gridPos": { "h": 8, "w": 16, "x": 8, "y": 13 },
+      "fieldConfig": { "defaults": { "color": { "mode": "palette-classic" }, "mappings": [],
+          "noValue": "Không có dữ liệu" }, "overrides": [{"matcher": {"id": "byName", "options": "tenant_path"}, "properties": [{"id": "displayName", "value": "Đơn vị"}]}, {"matcher": {"id": "byName", "options": "fingerprint"}, "properties": [{"id": "displayName", "value": "Mã nhận diện lỗi"}]}, {"matcher": {"id": "byName", "options": "source"}, "properties": [{"id": "displayName", "value": "Nguồn"}]}, {"matcher": {"id": "byName", "options": "component"}, "properties": [{"id": "displayName", "value": "Thành phần"}]}, {"matcher": {"id": "byName", "options": "error_code"}, "properties": [{"id": "displayName", "value": "Mã lỗi"}]}, {"matcher": {"id": "byName", "options": "severity"}, "properties": [{"id": "displayName", "value": "Mức ưu tiên"}]}, {"matcher": {"id": "byName", "options": "occurrence_count"}, "properties": [{"id": "displayName", "value": "Số lần xuất hiện (lũy kế)"}]}, {"matcher": {"id": "byName", "options": "status"}, "properties": [{"id": "displayName", "value": "Trạng thái"}]}, {"matcher": {"id": "byName", "options": "assignee_user_id"}, "properties": [{"id": "displayName", "value": "Người phụ trách"}]}, {"matcher": {"id": "byName", "options": "due_at"}, "properties": [{"id": "displayName", "value": "Hạn xử lý"}]}, {"matcher": {"id": "byName", "options": "last_seen_at"}, "properties": [{"id": "displayName", "value": "Xuất hiện lần cuối"}]}, {"matcher": {"id": "byName", "options": "status"}, "properties": [{"id": "mappings", "value": [{"type": "value", "options": {"NEW": {"text": "Mới"}, "ACKNOWLEDGED": {"text": "Đã tiếp nhận"}, "IN_PROGRESS": {"text": "Đang xử lý"}, "RESOLVED": {"text": "Đã giải quyết"}, "WONT_FIX": {"text": "Không xử lý"}, "REOPENED": {"text": "Mở lại"}}}]}]}, {"matcher": {"id": "byName", "options": "title"}, "properties": [{"id": "displayName", "value": "Nội dung vụ việc"}]}, {"matcher": {"id": "byName", "options": "severity"}, "properties": [{"id": "mappings", "value": [{"type": "value", "options": {"P1": {"text": "P1 · Khẩn cấp", "color": "red"}, "P2": {"text": "P2 · Cao", "color": "orange"}, "P3": {"text": "P3 · Thường", "color": "blue"}}}]}, {"id": "custom.cellOptions", "value": {"type": "color-text"}}]}] },
+      "gridPos": { "h": 8, "w": 16, "x": 8, "y": 23 },
       "id": 7,
-      "title": "Top Deduplicated Error Cases (Action List)",
+      "title": "Vụ việc đang mở có số lần xuất hiện cao nhất",
       "type": "table",
       "targets": [
         {
           "format": "table",
-          "rawSql": "SELECT tenant_path::text AS tenant_path, fingerprint, source, component, error_code, severity, occurrence_count, status, assignee_user_id, due_at, last_seen_at FROM ops.error_case WHERE tenant_path <@ ${scope:sqlstring}::ltree AND status NOT IN ('RESOLVED', 'WONT_FIX') ORDER BY occurrence_count DESC LIMIT 20;",
+          "rawSql": "SELECT tenant_path::text AS tenant_path, severity, status, occurrence_count, title, component, error_code, last_seen_at, due_at, assignee_user_id, source, fingerprint FROM ops.error_case WHERE tenant_path <@ ${scope:sqlstring}::ltree AND last_seen_at >= $__timeFrom()::timestamptz AND last_seen_at < $__timeTo()::timestamptz AND status NOT IN ('RESOLVED','WONT_FIX') ORDER BY occurrence_count DESC, id LIMIT 20",
           "refId": "A"
         }
-      ]
+      ],
+      "description": "Trạng thái hiện tại; lọc lần xuất hiện cuối trong khoảng chọn. Không tái dựng trạng thái trong quá khứ. Số lần xuất hiện là lũy kế toàn vòng đời vụ việc, không phải riêng khoảng chọn."
+    },
+    {
+      "datasource": {"type": "postgres", "uid": "PostgreSQL-B2B"},
+      "fieldConfig": {"defaults": {"color": {"mode": "palette-classic"}, "noValue": "Không có dữ liệu", "custom": {"minWidth": 80}}, "overrides": [{"matcher": {"id": "byName", "options": "Chỉ số"}, "properties": [{"id": "custom.width", "value": 210}]}, {"matcher": {"id": "byName", "options": "Đang chọn"}, "properties": [{"id": "custom.width", "value": 100}]}, {"matcher": {"id": "byName", "options": "Đơn vị cha"}, "properties": [{"id": "custom.width", "value": 200}]}, {"matcher": {"id": "byName", "options": "Giá trị cha"}, "properties": [{"id": "custom.width", "value": 110}]}, {"matcher": {"id": "byName", "options": "Đối chiếu"}, "properties": [{"id": "custom.width", "value": 110}]}, {"matcher": {"id": "byName", "options": "Cách so sánh"}, "properties": [{"id": "custom.width", "value": 185}]}, {"matcher": {"id": "byName", "options": "So với cha"}, "properties": [{"id": "custom.width", "value": 145}]}, {"matcher": {"id": "byName", "options": "So với đối chiếu"}, "properties": [{"id": "custom.width", "value": 145}]}]},
+      "gridPos": {"h": 8, "w": 24, "x": 0, "y": 31},
+      "id": 8,
+      "title": "So sánh $scope với cha và $compare_scope",
+      "type": "table",
+      "targets": [{"format": "table", "rawSql": "WITH scopes AS (SELECT 1 AS ord, 'Đang chọn' AS role, ${scope:sqlstring}::ltree AS path UNION ALL SELECT 2,'Đơn vị cha',CASE WHEN nlevel(${scope:sqlstring}::ltree) > 1 THEN subpath(${scope:sqlstring}::ltree,0,nlevel(${scope:sqlstring}::ltree)-1) END UNION ALL SELECT 3,'Đối chiếu',${compare_scope:sqlstring}::ltree), requests AS (SELECT tenant_path, outcome, duration_ms FROM ops.request_log WHERE occurred_at >= $__timeFrom()::timestamptz AND occurred_at < $__timeTo()::timestamptz), cases AS (SELECT tenant_path FROM ops.error_case WHERE last_seen_at >= $__timeFrom()::timestamptz AND last_seen_at < $__timeTo()::timestamptz AND status NOT IN ('RESOLVED','WONT_FIX')), metrics AS (SELECT s.*, r.*, c.active FROM scopes s CROSS JOIN LATERAL (SELECT count(*) AS requests, count(*) FILTER (WHERE outcome != 'SUCCESS') AS errors, percentile_cont(0.95) WITHIN GROUP (ORDER BY duration_ms) AS p95 FROM requests WHERE tenant_path <@ s.path) r CROSS JOIN LATERAL (SELECT count(*) AS active FROM cases WHERE tenant_path <@ s.path) c) SELECT v.label AS \"Chỉ số\", v.selected AS \"Đang chọn\", p.path::text AS \"Đơn vị cha\", v.parent AS \"Giá trị cha\", v.comparison AS \"Đối chiếu\", CASE v.method WHEN 'share' THEN 'Tỷ trọng (%)' WHEN 'points' THEN 'Chênh lệch (điểm %)' ELSE 'Tăng/giảm (%)' END AS \"Cách so sánh\", CASE v.method WHEN 'share' THEN round(100.0*v.selected/nullif(v.parent,0),2) WHEN 'points' THEN round(v.selected-v.parent,2) ELSE round(100.0*(v.selected-v.parent)/nullif(v.parent,0),2) END AS \"So với cha\", CASE v.method WHEN 'share' THEN round(100.0*v.selected/nullif(v.comparison,0),2) WHEN 'points' THEN round(v.selected-v.comparison,2) ELSE round(100.0*(v.selected-v.comparison)/nullif(v.comparison,0),2) END AS \"So với đối chiếu\" FROM metrics a LEFT JOIN metrics p ON p.ord=2 AND p.path IS NOT NULL LEFT JOIN metrics c ON c.ord=3 CROSS JOIN LATERAL (VALUES (0,'Tổng yêu cầu',(a.requests)::numeric,(CASE WHEN p.path IS NOT NULL THEN p.requests END)::numeric,(c.requests)::numeric,'share'), (1,'Yêu cầu lỗi',(a.errors)::numeric,(CASE WHEN p.path IS NOT NULL THEN p.errors END)::numeric,(c.errors)::numeric,'share'), (2,'Tỷ lệ lỗi (%)',(round(100.0*a.errors/nullif(a.requests,0),2))::numeric,(CASE WHEN p.path IS NOT NULL THEN round(100.0*p.errors/nullif(p.requests,0),2) END)::numeric,(round(100.0*c.errors/nullif(c.requests,0),2))::numeric,'points'), (3,'Độ trễ p95 (ms)',(a.p95)::numeric,(CASE WHEN p.path IS NOT NULL THEN p.p95 END)::numeric,(c.p95)::numeric,'relative'), (4,'Vụ việc đang mở',(a.active)::numeric,(CASE WHEN p.path IS NOT NULL THEN p.active END)::numeric,(c.active)::numeric,'share')) v(ord,label,selected,parent,comparison,method) WHERE a.ord=1 ORDER BY v.ord", "refId": "A"}],
+      "description": "Số lượng: đang chọn / mốc × 100 (%). Tỷ lệ lỗi, tỷ lệ gửi dữ liệu và SoH: đang chọn − mốc (điểm phần trăm). p95: (đang chọn − mốc) / mốc × 100 (%); âm là nhanh hơn, dương là chậm hơn. Cột Cách so sánh ghi đơn vị từng dòng. Mốc là cha trực tiếp hoặc đơn vị đối chiếu; không có dữ liệu/không có cha thì để trống. Chỉ phép chia có mẫu số 0 mới không xác định; chênh lệch với tỷ lệ 0% vẫn tính được."
+    },
+    {
+      "datasource": {"type": "postgres", "uid": "PostgreSQL-B2B"},
+      "fieldConfig": {"defaults": {"color": {"mode": "palette-classic"}, "noValue": "Không có dữ liệu", "custom": {"drawStyle": "line", "lineInterpolation": "linear", "lineWidth": 2, "fillOpacity": 0, "showPoints": "always", "spanNulls": false, "pointSize": 4}, "unit": "percent"}, "overrides": [{"matcher": {"id": "byName", "options": "selected_rate"}, "properties": [{"id": "displayName", "value": "Đang chọn: $scope"}]}, {"matcher": {"id": "byName", "options": "comparison_rate"}, "properties": [{"id": "displayName", "value": "Đối chiếu: $compare_scope"}]}]},
+      "gridPos": {"h": 8, "w": 24, "x": 0, "y": 39},
+      "id": 9,
+      "title": "So sánh tỷ lệ lỗi theo thời gian giữa hai đơn vị",
+      "type": "timeseries",
+      "targets": [{"format": "time_series", "rawSql": "WITH bounds AS (SELECT $__timeFrom()::timestamptz AS lo,$__timeTo()::timestamptz AS hi, make_interval(hours => greatest(1,ceil(extract(epoch FROM ($__timeTo()::timestamptz-$__timeFrom()::timestamptz))/3600/96)::int)) AS step), buckets AS (SELECT generate_series(date_bin(step,lo,'2000-01-01T00:00:00+07'::timestamptz),date_bin(step,hi-interval '1 microsecond','2000-01-01T00:00:00+07'::timestamptz),step) AS bucket FROM bounds WHERE lo < hi), metrics AS (SELECT date_bin(b.step,occurred_at,'2000-01-01T00:00:00+07'::timestamptz) AS bucket,round(100.0*count(*) FILTER (WHERE tenant_path <@ ${scope:sqlstring}::ltree AND outcome != 'SUCCESS')/nullif(count(*) FILTER (WHERE tenant_path <@ ${scope:sqlstring}::ltree),0),2) AS selected_rate, round(100.0*count(*) FILTER (WHERE tenant_path <@ ${compare_scope:sqlstring}::ltree AND outcome != 'SUCCESS')/nullif(count(*) FILTER (WHERE tenant_path <@ ${compare_scope:sqlstring}::ltree),0),2) AS comparison_rate FROM ops.request_log CROSS JOIN bounds b WHERE occurred_at >= b.lo AND occurred_at < b.hi AND (tenant_path <@ ${scope:sqlstring}::ltree OR tenant_path <@ ${compare_scope:sqlstring}::ltree) GROUP BY 1) SELECT greatest(s.bucket,b.lo) AS time,m.selected_rate, m.comparison_rate FROM buckets s CROSS JOIN bounds b LEFT JOIN metrics m ON m.bucket=s.bucket ORDER BY 1", "refId": "A"}],
+      "options": {"legend": {"displayMode": "list", "placement": "bottom", "showLegend": true}, "tooltip": {"mode": "multi", "sort": "none"}},
+      "description": "Đường nối các điểm dữ liệu, không tô cột. Tự chọn khoảng gom từ 1 giờ trở lên, tối đa khoảng 96 điểm: 24 giờ → 1 giờ, 7 ngày → 2 giờ, 30 ngày → 8 giờ. Zoom để xem chi tiết theo giờ. Không có mẫu: NULL và ngắt đường; không nối qua ngày trống. Percentile tính trực tiếp từ request gốc; tỷ lệ = tổng lỗi / tổng yêu cầu trong từng khoảng, không lấy trung bình các tỷ lệ."
     }
   ],
   "refresh": "30s",
   "schemaVersion": 38,
   "style": "dark",
   "tags": ["b2b", "error", "ops", "j2"],
-  "time": { "from": "now-24h", "to": "now" },
+  "time": { "from": "now-7d", "to": "now" },
   "templating": { "list": [
-    { "name": "day", "label": "Ngày báo cáo (+07)", "type": "query", "datasource": { "type": "postgres", "uid": "PostgreSQL-B2B" }, "query": "SELECT day::text AS __text, day::text AS __value FROM (SELECT snapshot_date AS day FROM rpt.telemetry_daily_rollup UNION SELECT (occurred_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS day FROM ops.request_log) dates ORDER BY day DESC", "refresh": 1, "multi": false, "includeAll": false, "current": { "text": "2026-09-22", "value": "2026-09-22" } },
-    { "name": "scope", "label": "Tenant scope", "type": "query", "datasource": { "type": "postgres", "uid": "PostgreSQL-B2B" }, "query": "SELECT tenant_path::text AS __text, tenant_path::text AS __value FROM rpt.dim_tenant ORDER BY tenant_path", "refresh": 1, "multi": false, "includeAll": false, "current": { "text": "vn", "value": "vn" } }
+    { "name": "scope", "label": "Phạm vi đơn vị", "type": "query", "datasource": { "type": "postgres", "uid": "PostgreSQL-B2B" }, "query": "SELECT tenant_path::text AS __text, tenant_path::text AS __value FROM rpt.dim_tenant ORDER BY tenant_path", "refresh": 1, "multi": false, "includeAll": false, "current": { "text": "vn", "value": "vn" } },
+    { "name": "compare_scope", "label": "Đơn vị đối chiếu", "type": "query", "datasource": { "type": "postgres", "uid": "PostgreSQL-B2B" }, "query": "SELECT tenant_path::text AS __text, tenant_path::text AS __value FROM rpt.dim_tenant ORDER BY tenant_path", "refresh": 1, "multi": false, "includeAll": false, "current": { "text": "vn.gsm_sai_gon", "value": "vn.gsm_sai_gon" } }
   ] },
   "timepicker": {},
   "timezone": "Asia/Ho_Chi_Minh",
-  "title": "B2B Portal - Operations Error & Action List",
+  "title": "B2B Portal - Lỗi vận hành & Danh sách xử lý",
   "uid": "b2b-ops-error-action-list",
-  "version": 3
+  "version": 7,
+  "description": "Dùng khoảng thời gian ở góc phải (+07). Phạm vi đơn vị bao gồm các đơn vị con. Chọn đơn vị đối chiếu để so sánh."
 }

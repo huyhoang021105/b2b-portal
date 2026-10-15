@@ -5,12 +5,12 @@
 Fleet trend dùng 30 ngày kết thúc tại `$day`, exact scope đã chọn. Panel `trend` (đường)
 lấy trục X là epoch ms của ngày, nên time picker không cắt dữ liệu. Mọi panel Fleet lọc theo `$day`,
 nên dashboard Fleet ẩn time picker; chọn ngày bằng biến "Ngày báo cáo".
-Request hourly dùng category giờ +07 của `$day`; hai trend Telemetry cũng dùng
-category ngày để dữ liệu lịch sử hiển thị đủ cửa sổ đã chọn.
-Overall Error Rate giữ SQL NULL khi denominator=0 và hiển thị `No data`;
+Hai dashboard J2 dùng time picker (+07), bỏ biến ngày riêng; xem
+`docs/w5-j2-grafana-time-scope.md` về snapshot ngày, Action List và so sánh tenant.
+Tỷ lệ yêu cầu lỗi giữ SQL NULL khi denominator=0 và hiển thị `Không có dữ liệu`;
 có request nhưng không lỗi mới là 0%. Không dùng COALESCE để giả tỷ lệ khỏe mạnh.
-Biến ngày Ops lấy union ngày request thực tế và ngày telemetry rollup.
-Grafana hỗ trợ [bar chart với trục category string](https://grafana.com/docs/grafana/latest/visualizations/panels-visualizations/visualizations/bar-chart/).
+Hai dashboard J2 dùng [Time series](https://grafana.com/docs/grafana/latest/visualizations/panels-visualizations/visualizations/time-series/),
+marker và bucket thiếu mẫu NULL; request tự chọn độ phân giải từ 1 giờ theo khoảng chọn.
 Backend bật [HTTP percentile histogram](https://docs.spring.io/spring-boot/reference/actuator/metrics.html)
 để Prometheus tính p95; không dùng max/average latency thay cho percentile.
 Hai compose local đã pin Grafana 13.0.2; stack demo đang chạy không được restart bởi task này.
@@ -63,10 +63,11 @@ Script mặc định cùng cửa sổ trên, từ chối range ngoài 1–31 ng�
 hoặc tổng volume lớn hơn 200.000 request.
 Scope ít xe vẫn sinh cùng lượng request/node: đây là request demo, không phải vehicle event.
 Khi có nguồn thật, team phải tách/loại dataset demo bằng correlation marker đã chốt;
-script không tự xóa dữ liệu UAT. Hiện chưa có cache Request để invalidate qua seed.
+script không tự xóa dữ liệu UAT. Backend có Request cache/V26 cần trigger ledger
+cùng transaction seed; ghi qua parent và cấp quyền ledger theo runbook V26.
 
-Sau Job: đối soát count/distinct request_id theo marker, chọn `$day=2026-09-22`,
-scope đúng và xem tỷ lệ lỗi/latency/spike. Ngày không có request vẫn `No data`.
+Sau Job: đối soát count/distinct request_id theo marker, chọn time picker chứa 22/09/2026,
+scope đúng và xem tỷ lệ lỗi/latency/spike. Không có request giữ NULL, không giả tỷ lệ 0%.
 Backend/Grafana deploy và Job UAT do DevOps thực hiện; chưa chạy trên RDS trong task này.
 
 Kiểm thử local: PostgreSQL 15 + Grafana 13.0.2 + Prometheus 3.5.0 + Loki 3.5.0

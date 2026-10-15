@@ -15,21 +15,23 @@
           "max": 1,
           "min": 0,
           "thresholds": { "mode": "absolute", "steps": [{ "color": "red", "value": null }, { "color": "yellow", "value": 0.8 }, { "color": "green", "value": 0.95 }] },
-          "unit": "percentunit"
+          "unit": "percentunit",
+          "noValue": "Không có dữ liệu"
         },
         "overrides": []
       },
       "gridPos": { "h": 5, "w": 8, "x": 0, "y": 0 },
       "id": 1,
-      "title": "Telemetry Reporting Rate ($day / $scope)",
+      "title": "Tỷ lệ xe gửi dữ liệu — ngày mới nhất trong khoảng",
       "type": "gauge",
       "targets": [
         {
           "format": "table",
-          "rawSql": "SELECT reporting_rate AS value FROM rpt.telemetry_daily_rollup WHERE scope_path = ${scope:sqlstring}::ltree AND snapshot_date = ${day:sqlstring}::date;",
+          "rawSql": "SELECT reporting_rate AS value FROM rpt.telemetry_daily_rollup WHERE scope_path = ${scope:sqlstring}::ltree AND snapshot_date = (SELECT max(snapshot_date) FROM rpt.telemetry_daily_rollup WHERE scope_path = ${scope:sqlstring}::ltree AND snapshot_date >= ($__timeFrom()::timestamptz AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AND snapshot_date::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh' < $__timeTo()::timestamptz)",
           "refId": "A"
         }
-      ]
+      ],
+      "description": "Ngày có dữ liệu mới nhất của đơn vị đang chọn trong khoảng thời gian; xem ngày cụ thể ở bảng chi tiết. Dữ liệu là snapshot cả ngày (+07), không lọc đến giờ/phút."
     },
     {
       "datasource": { "type": "postgres", "uid": "PostgreSQL-B2B" },
@@ -37,115 +39,159 @@
         "defaults": {
           "color": { "mode": "thresholds" },
           "thresholds": { "mode": "absolute", "steps": [{ "color": "red", "value": null }, { "color": "yellow", "value": 80 }, { "color": "green", "value": 90 }] },
-          "unit": "percent"
+          "unit": "percent",
+          "noValue": "Không có dữ liệu"
         },
         "overrides": []
       },
       "gridPos": { "h": 5, "w": 8, "x": 8, "y": 0 },
       "id": 2,
-      "title": "Average Fleet Battery SoH",
+      "title": "Sức khỏe pin trung bình (SoH) — ngày mới nhất",
       "type": "stat",
       "targets": [
         {
           "format": "table",
-          "rawSql": "SELECT avg_soh_pct AS value FROM rpt.telemetry_daily_rollup WHERE scope_path = ${scope:sqlstring}::ltree AND snapshot_date = ${day:sqlstring}::date;",
+          "rawSql": "SELECT avg_soh_pct AS value FROM rpt.telemetry_daily_rollup WHERE scope_path = ${scope:sqlstring}::ltree AND snapshot_date = (SELECT max(snapshot_date) FROM rpt.telemetry_daily_rollup WHERE scope_path = ${scope:sqlstring}::ltree AND snapshot_date >= ($__timeFrom()::timestamptz AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AND snapshot_date::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh' < $__timeTo()::timestamptz)",
           "refId": "A"
         }
-      ]
+      ],
+      "description": "Ngày có dữ liệu mới nhất của đơn vị đang chọn trong khoảng thời gian; xem ngày cụ thể ở bảng chi tiết. Dữ liệu là snapshot cả ngày (+07), không lọc đến giờ/phút."
     },
     {
       "datasource": { "type": "postgres", "uid": "PostgreSQL-B2B" },
       "fieldConfig": {
         "defaults": {
           "color": { "mode": "thresholds" },
-          "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "red", "value": 1 }] }
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "red", "value": 1 }] },
+          "noValue": "Không có dữ liệu"
         },
         "overrides": []
       },
       "gridPos": { "h": 5, "w": 8, "x": 16, "y": 0 },
       "id": 3,
-      "title": "Active Battery Alerts (Temp > 55°C / SoH < 80%)",
+      "title": "Lượt cảnh báo pin — ngày mới nhất",
       "type": "stat",
       "targets": [
         {
           "format": "table",
-          "rawSql": "SELECT vehicles_temp_alert + vehicles_soh_below_80 AS value FROM rpt.telemetry_daily_rollup WHERE scope_path = ${scope:sqlstring}::ltree AND snapshot_date = ${day:sqlstring}::date;",
+          "rawSql": "SELECT vehicles_temp_alert + vehicles_soh_below_80 AS value FROM rpt.telemetry_daily_rollup WHERE scope_path = ${scope:sqlstring}::ltree AND snapshot_date = (SELECT max(snapshot_date) FROM rpt.telemetry_daily_rollup WHERE scope_path = ${scope:sqlstring}::ltree AND snapshot_date >= ($__timeFrom()::timestamptz AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AND snapshot_date::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh' < $__timeTo()::timestamptz)",
           "refId": "A"
         }
-      ]
+      ],
+      "description": "Ngày có dữ liệu mới nhất của đơn vị đang chọn trong khoảng thời gian; xem ngày cụ thể ở bảng chi tiết. Dữ liệu là snapshot cả ngày (+07), không lọc đến giờ/phút. Tổng lượt điều kiện: nhiệt độ >55°C cộng SoH <80%; một xe vi phạm cả hai được tính hai lượt, không phải số xe duy nhất."
     },
     {
       "datasource": { "type": "postgres", "uid": "PostgreSQL-B2B" },
       "fieldConfig": {
         "defaults": {
           "color": { "mode": "palette-classic" },
-          "custom": { "drawStyle": "line", "lineInterpolation": "smooth" }
+          "custom": { "drawStyle": "line", "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "always",
+            "spanNulls": false,
+            "pointSize": 4 },
+          "noValue": "Không có dữ liệu",
+          "unit": "short"
         },
-        "overrides": []
+        "overrides": [{"matcher": {"id": "byName", "options": "total"}, "properties": [{"id": "displayName", "value": "Tổng số xe"}]}, {"matcher": {"id": "byName", "options": "reporting"}, "properties": [{"id": "displayName", "value": "Xe có gửi dữ liệu"}]}, {"matcher": {"id": "byName", "options": "silent"}, "properties": [{"id": "displayName", "value": "Xe mất tín hiệu"}]}]
       },
       "gridPos": { "h": 8, "w": 12, "x": 0, "y": 5 },
       "id": 4,
-      "title": "Daily Telemetry Reporting Trend (Scope: $scope, đến $day)",
-      "type": "barchart",
-      "options": {"orientation": "vertical", "xField": "day", "stacking": "none", "showValue": "never", "xTickLabelRotation": -45},
+      "title": "Số xe gửi dữ liệu và mất tín hiệu theo ngày",
+      "type": "timeseries",
+      "options": {"legend": {"displayMode": "list", "placement": "bottom", "showLegend": true}, "tooltip": {"mode": "multi", "sort": "none"}},
       "targets": [
         {
-          "format": "table",
-          "rawSql": "SELECT snapshot_date::text AS day, vehicles_total AS total, vehicles_reporting AS reporting, vehicles_silent AS silent FROM rpt.telemetry_daily_rollup WHERE scope_path = ${scope:sqlstring}::ltree AND snapshot_date BETWEEN ${day:sqlstring}::date - 29 AND ${day:sqlstring}::date ORDER BY snapshot_date;",
+          "format": "time_series",
+          "rawSql": "WITH days AS (SELECT d::date AS day FROM generate_series(($__timeFrom()::timestamptz AT TIME ZONE 'Asia/Ho_Chi_Minh')::date::timestamp,(($__timeTo()::timestamptz-interval '1 microsecond') AT TIME ZONE 'Asia/Ho_Chi_Minh')::date::timestamp,interval '1 day') d WHERE $__timeFrom()::timestamptz < $__timeTo()::timestamptz) SELECT greatest(s.day::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh',$__timeFrom()::timestamptz) AS time, r.vehicles_total AS total, r.vehicles_reporting AS reporting, r.vehicles_silent AS silent FROM days s LEFT JOIN rpt.telemetry_daily_rollup r ON r.snapshot_date=s.day AND r.scope_path = ${scope:sqlstring}::ltree ORDER BY s.day",
           "refId": "A"
         }
-      ]
+      ],
+      "description": "Mỗi điểm là snapshot cả ngày Việt Nam (+07) giao với khoảng chọn. Không cộng các rollup cha và con; ngày chưa có dữ liệu để trống. Ngày thiếu snapshot trả NULL và ngắt đường, không nối qua khoảng trống."
     },
     {
       "datasource": { "type": "postgres", "uid": "PostgreSQL-B2B" },
       "fieldConfig": {
         "defaults": {
           "color": { "mode": "palette-classic" },
-          "custom": { "drawStyle": "line", "lineInterpolation": "smooth" }
+          "custom": { "drawStyle": "line", "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "always",
+            "spanNulls": false,
+            "pointSize": 4 },
+          "noValue": "Không có dữ liệu",
+          "unit": "percent"
         },
-        "overrides": []
+        "overrides": [{"matcher": {"id": "byName", "options": "avg_soh"}, "properties": [{"id": "displayName", "value": "SoH trung bình"}]}, {"matcher": {"id": "byName", "options": "soh_alerts"}, "properties": [{"id": "displayName", "value": "Xe có SoH dưới 80%"}]}, {"matcher": {"id": "byName", "options": "temp_alerts"}, "properties": [{"id": "displayName", "value": "Xe có nhiệt độ trên 55°C"}]}, {"matcher": {"id": "byName", "options": "soh_alerts"}, "properties": [{"id": "unit", "value": "short"}, {"id": "custom.axisPlacement", "value": "right"}, {"id": "custom.axisLabel", "value": "Số xe"}]}, {"matcher": {"id": "byName", "options": "temp_alerts"}, "properties": [{"id": "unit", "value": "short"}, {"id": "custom.axisPlacement", "value": "right"}, {"id": "custom.axisLabel", "value": "Số xe"}]}]
       },
       "gridPos": { "h": 8, "w": 12, "x": 12, "y": 5 },
       "id": 5,
-      "title": "Battery SoH & Anomaly Alerts Trend (Scope: $scope, đến $day)",
-      "type": "barchart",
-      "options": {"orientation": "vertical", "xField": "day", "stacking": "none", "showValue": "never", "xTickLabelRotation": -45},
+      "title": "Sức khỏe pin và cảnh báo bất thường theo ngày",
+      "type": "timeseries",
+      "options": {"legend": {"displayMode": "list", "placement": "bottom", "showLegend": true}, "tooltip": {"mode": "multi", "sort": "none"}},
       "targets": [
         {
-          "format": "table",
-          "rawSql": "SELECT snapshot_date::text AS day, avg_soh_pct AS avg_soh, vehicles_soh_below_80 AS soh_alerts, vehicles_temp_alert AS temp_alerts FROM rpt.telemetry_daily_rollup WHERE scope_path = ${scope:sqlstring}::ltree AND snapshot_date BETWEEN ${day:sqlstring}::date - 29 AND ${day:sqlstring}::date ORDER BY snapshot_date;",
+          "format": "time_series",
+          "rawSql": "WITH days AS (SELECT d::date AS day FROM generate_series(($__timeFrom()::timestamptz AT TIME ZONE 'Asia/Ho_Chi_Minh')::date::timestamp,(($__timeTo()::timestamptz-interval '1 microsecond') AT TIME ZONE 'Asia/Ho_Chi_Minh')::date::timestamp,interval '1 day') d WHERE $__timeFrom()::timestamptz < $__timeTo()::timestamptz) SELECT greatest(s.day::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh',$__timeFrom()::timestamptz) AS time, r.avg_soh_pct AS avg_soh, r.vehicles_soh_below_80 AS soh_alerts, r.vehicles_temp_alert AS temp_alerts FROM days s LEFT JOIN rpt.telemetry_daily_rollup r ON r.snapshot_date=s.day AND r.scope_path = ${scope:sqlstring}::ltree ORDER BY s.day",
           "refId": "A"
         }
-      ]
+      ],
+      "description": "Mỗi điểm là snapshot cả ngày Việt Nam (+07) giao với khoảng chọn. Không cộng các rollup cha và con; ngày chưa có dữ liệu để trống. Ngày thiếu snapshot trả NULL và ngắt đường, không nối qua khoảng trống."
     },
     {
       "datasource": { "type": "postgres", "uid": "PostgreSQL-B2B" },
-      "fieldConfig": { "defaults": { "color": { "mode": "palette-classic" }, "mappings": [] }, "overrides": [] },
-      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 13 },
+      "fieldConfig": { "defaults": { "color": { "mode": "palette-classic" }, "mappings": [],
+          "noValue": "Không có dữ liệu" }, "overrides": [{"matcher": {"id": "byName", "options": "snapshot_date"}, "properties": [{"id": "displayName", "value": "Ngày dữ liệu"}]}, {"matcher": {"id": "byName", "options": "scope_path"}, "properties": [{"id": "displayName", "value": "Đơn vị"}]}, {"matcher": {"id": "byName", "options": "vehicles_total"}, "properties": [{"id": "displayName", "value": "Tổng số xe"}]}, {"matcher": {"id": "byName", "options": "vehicles_reporting"}, "properties": [{"id": "displayName", "value": "Xe có gửi dữ liệu"}]}, {"matcher": {"id": "byName", "options": "vehicles_silent"}, "properties": [{"id": "displayName", "value": "Xe mất tín hiệu"}]}, {"matcher": {"id": "byName", "options": "reporting_rate"}, "properties": [{"id": "displayName", "value": "Tỷ lệ gửi dữ liệu"}]}, {"matcher": {"id": "byName", "options": "avg_soh_pct"}, "properties": [{"id": "displayName", "value": "SoH trung bình"}]}, {"matcher": {"id": "byName", "options": "vehicles_soh_below_80"}, "properties": [{"id": "displayName", "value": "Xe có SoH dưới 80%"}]}, {"matcher": {"id": "byName", "options": "vehicles_temp_alert"}, "properties": [{"id": "displayName", "value": "Xe có nhiệt độ trên 55°C"}]}, {"matcher": {"id": "byName", "options": "reporting_rate"}, "properties": [{"id": "unit", "value": "percentunit"}]}, {"matcher": {"id": "byName", "options": "avg_soh_pct"}, "properties": [{"id": "unit", "value": "percent"}]}] },
+      "gridPos": { "h": 6, "w": 24, "x": 0, "y": 13 },
       "id": 6,
-      "title": "Tenant Scope Telemetry Breakdown ($day / $scope)",
+      "title": "Chi tiết đơn vị — ngày mới nhất trong khoảng",
       "type": "table",
       "targets": [
         {
           "format": "table",
-          "rawSql": "SELECT scope_path, vehicles_total, vehicles_reporting, vehicles_silent, reporting_rate, avg_soh_pct, vehicles_soh_below_80, vehicles_temp_alert FROM rpt.telemetry_daily_rollup WHERE snapshot_date = ${day:sqlstring}::date AND scope_path <@ ${scope:sqlstring}::ltree ORDER BY scope_path;",
+          "rawSql": "SELECT snapshot_date::text AS snapshot_date, scope_path::text AS scope_path, vehicles_total, vehicles_reporting, vehicles_silent, reporting_rate, avg_soh_pct, vehicles_soh_below_80, vehicles_temp_alert FROM rpt.telemetry_daily_rollup WHERE snapshot_date = (SELECT max(snapshot_date) FROM rpt.telemetry_daily_rollup WHERE scope_path = ${scope:sqlstring}::ltree AND snapshot_date >= ($__timeFrom()::timestamptz AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AND snapshot_date::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh' < $__timeTo()::timestamptz) AND scope_path <@ ${scope:sqlstring}::ltree ORDER BY scope_path",
           "refId": "A"
         }
-      ]
+      ],
+      "description": "Các dòng có cùng ngày mới nhất của đơn vị đang chọn. Mỗi dòng đã bao gồm đơn vị con: không cộng các dòng cha/con. Không có dòng ở ngày này là chưa có dữ liệu."
+    },
+    {
+      "datasource": {"type": "postgres", "uid": "PostgreSQL-B2B"},
+      "fieldConfig": {"defaults": {"color": {"mode": "palette-classic"}, "noValue": "Không có dữ liệu", "custom": {"minWidth": 80}}, "overrides": [{"matcher": {"id": "byName", "options": "Chỉ số"}, "properties": [{"id": "custom.width", "value": 210}]}, {"matcher": {"id": "byName", "options": "Ngày dữ liệu"}, "properties": [{"id": "custom.width", "value": 110}]}, {"matcher": {"id": "byName", "options": "Đang chọn"}, "properties": [{"id": "custom.width", "value": 100}]}, {"matcher": {"id": "byName", "options": "Đơn vị cha"}, "properties": [{"id": "custom.width", "value": 200}]}, {"matcher": {"id": "byName", "options": "Giá trị cha"}, "properties": [{"id": "custom.width", "value": 110}]}, {"matcher": {"id": "byName", "options": "Đối chiếu"}, "properties": [{"id": "custom.width", "value": 110}]}, {"matcher": {"id": "byName", "options": "Cách so sánh"}, "properties": [{"id": "custom.width", "value": 185}]}, {"matcher": {"id": "byName", "options": "So với cha"}, "properties": [{"id": "custom.width", "value": 145}]}, {"matcher": {"id": "byName", "options": "So với đối chiếu"}, "properties": [{"id": "custom.width", "value": 145}]}]},
+      "gridPos": {"h": 10, "w": 24, "x": 0, "y": 19},
+      "id": 7,
+      "title": "So sánh $scope với cha và $compare_scope — cùng ngày",
+      "type": "table",
+      "targets": [{"format": "table", "rawSql": "WITH chosen_day AS (SELECT max(snapshot_date) FROM rpt.telemetry_daily_rollup WHERE scope_path = ${scope:sqlstring}::ltree AND snapshot_date >= ($__timeFrom()::timestamptz AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AND snapshot_date::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh' < $__timeTo()::timestamptz), scopes AS (SELECT 1 AS ord,'Đang chọn' AS role,${scope:sqlstring}::ltree AS path UNION ALL SELECT 2,'Đơn vị cha',CASE WHEN nlevel(${scope:sqlstring}::ltree) > 1 THEN subpath(${scope:sqlstring}::ltree,0,nlevel(${scope:sqlstring}::ltree)-1) END UNION ALL SELECT 3,'Đối chiếu',${compare_scope:sqlstring}::ltree), metrics AS (SELECT s.*,r.snapshot_date,r.vehicles_total,r.vehicles_reporting,r.vehicles_silent,r.reporting_rate,r.avg_soh_pct,r.vehicles_soh_below_80,r.vehicles_temp_alert FROM scopes s LEFT JOIN rpt.telemetry_daily_rollup r ON r.scope_path=s.path AND r.snapshot_date=(SELECT * FROM chosen_day)) SELECT v.label AS \"Chỉ số\", (SELECT max::text FROM chosen_day) AS \"Ngày dữ liệu\",v.selected AS \"Đang chọn\", p.path::text AS \"Đơn vị cha\", v.parent AS \"Giá trị cha\", v.comparison AS \"Đối chiếu\", CASE v.method WHEN 'share' THEN 'Tỷ trọng (%)' WHEN 'points' THEN 'Chênh lệch (điểm %)' ELSE 'Tăng/giảm (%)' END AS \"Cách so sánh\", CASE v.method WHEN 'share' THEN round(100.0*v.selected/nullif(v.parent,0),2) WHEN 'points' THEN round(v.selected-v.parent,2) ELSE round(100.0*(v.selected-v.parent)/nullif(v.parent,0),2) END AS \"So với cha\", CASE v.method WHEN 'share' THEN round(100.0*v.selected/nullif(v.comparison,0),2) WHEN 'points' THEN round(v.selected-v.comparison,2) ELSE round(100.0*(v.selected-v.comparison)/nullif(v.comparison,0),2) END AS \"So với đối chiếu\" FROM metrics a LEFT JOIN metrics p ON p.ord=2 AND p.path IS NOT NULL LEFT JOIN metrics c ON c.ord=3 CROSS JOIN LATERAL (VALUES (0,'Tổng số xe',(a.vehicles_total)::numeric,(CASE WHEN p.path IS NOT NULL THEN p.vehicles_total END)::numeric,(c.vehicles_total)::numeric,'share'), (1,'Xe có gửi dữ liệu',(a.vehicles_reporting)::numeric,(CASE WHEN p.path IS NOT NULL THEN p.vehicles_reporting END)::numeric,(c.vehicles_reporting)::numeric,'share'), (2,'Xe mất tín hiệu',(a.vehicles_silent)::numeric,(CASE WHEN p.path IS NOT NULL THEN p.vehicles_silent END)::numeric,(c.vehicles_silent)::numeric,'share'), (3,'Tỷ lệ gửi dữ liệu (%)',(100.0*a.reporting_rate)::numeric,(CASE WHEN p.path IS NOT NULL THEN 100.0*p.reporting_rate END)::numeric,(100.0*c.reporting_rate)::numeric,'points'), (4,'SoH trung bình (%)',(a.avg_soh_pct)::numeric,(CASE WHEN p.path IS NOT NULL THEN p.avg_soh_pct END)::numeric,(c.avg_soh_pct)::numeric,'points'), (5,'Xe có SoH dưới 80%',(a.vehicles_soh_below_80)::numeric,(CASE WHEN p.path IS NOT NULL THEN p.vehicles_soh_below_80 END)::numeric,(c.vehicles_soh_below_80)::numeric,'share'), (6,'Xe có nhiệt độ trên 55°C',(a.vehicles_temp_alert)::numeric,(CASE WHEN p.path IS NOT NULL THEN p.vehicles_temp_alert END)::numeric,(c.vehicles_temp_alert)::numeric,'share')) v(ord,label,selected,parent,comparison,method) WHERE a.ord=1 ORDER BY v.ord", "refId": "A"}],
+      "description": "Số lượng: đang chọn / mốc × 100 (%). Tỷ lệ lỗi, tỷ lệ gửi dữ liệu và SoH: đang chọn − mốc (điểm phần trăm). p95: (đang chọn − mốc) / mốc × 100 (%); âm là nhanh hơn, dương là chậm hơn. Cột Cách so sánh ghi đơn vị từng dòng. Mốc là cha trực tiếp hoặc đơn vị đối chiếu; không có dữ liệu/không có cha thì để trống. Chỉ phép chia có mẫu số 0 mới không xác định; chênh lệch với tỷ lệ 0% vẫn tính được. Dùng cùng ngày mới nhất của đơn vị đang chọn trong khoảng, không lấy ngày cũ thay dữ liệu thiếu."
+    },
+    {
+      "datasource": {"type": "postgres", "uid": "PostgreSQL-B2B"},
+      "fieldConfig": {"defaults": {"color": {"mode": "palette-classic"}, "noValue": "Không có dữ liệu", "custom": {"drawStyle": "line", "lineInterpolation": "linear", "lineWidth": 2, "fillOpacity": 0, "showPoints": "always", "spanNulls": false, "pointSize": 4}, "unit": "percentunit"}, "overrides": [{"matcher": {"id": "byName", "options": "selected_rate"}, "properties": [{"id": "displayName", "value": "Đang chọn: $scope"}]}, {"matcher": {"id": "byName", "options": "comparison_rate"}, "properties": [{"id": "displayName", "value": "Đối chiếu: $compare_scope"}]}]},
+      "gridPos": {"h": 8, "w": 24, "x": 0, "y": 29},
+      "id": 8,
+      "title": "So sánh tỷ lệ xe gửi dữ liệu theo ngày",
+      "type": "timeseries",
+      "targets": [{"format": "time_series", "rawSql": "WITH days AS (SELECT d::date AS day FROM generate_series(($__timeFrom()::timestamptz AT TIME ZONE 'Asia/Ho_Chi_Minh')::date::timestamp,(($__timeTo()::timestamptz-interval '1 microsecond') AT TIME ZONE 'Asia/Ho_Chi_Minh')::date::timestamp,interval '1 day') d WHERE $__timeFrom()::timestamptz < $__timeTo()::timestamptz) SELECT greatest(s.day::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh',$__timeFrom()::timestamptz) AS time, max(r.reporting_rate) FILTER (WHERE r.scope_path = ${scope:sqlstring}::ltree) AS selected_rate, max(r.reporting_rate) FILTER (WHERE r.scope_path = ${compare_scope:sqlstring}::ltree) AS comparison_rate FROM days s LEFT JOIN rpt.telemetry_daily_rollup r ON r.snapshot_date=s.day AND (r.scope_path = ${scope:sqlstring}::ltree OR r.scope_path = ${compare_scope:sqlstring}::ltree) GROUP BY s.day ORDER BY s.day", "refId": "A"}],
+      "options": {"legend": {"displayMode": "list", "placement": "bottom", "showLegend": true}, "tooltip": {"mode": "multi", "sort": "none"}},
+      "description": "Tỷ lệ xe gửi dữ liệu / tổng xe của từng đơn vị, cùng ngày. Snapshot cả ngày (+07). Ngày chưa build hoặc không có xe giữ trống; không coi là 0%. Ngày thiếu snapshot trả NULL và ngắt đường, không nối qua khoảng trống."
     }
   ],
   "refresh": "1m",
   "schemaVersion": 38,
   "style": "dark",
   "tags": ["b2b", "telemetry", "battery", "j2"],
-  "time": { "from": "now-30d", "to": "now" },
+  "time": { "from": "now-7d", "to": "now" },
   "templating": { "list": [
-    { "name": "day", "label": "Ngày báo cáo (+07)", "type": "query", "datasource": { "type": "postgres", "uid": "PostgreSQL-B2B" }, "query": "SELECT DISTINCT snapshot_date::text AS __text, snapshot_date::text AS __value FROM rpt.telemetry_daily_rollup ORDER BY __value DESC", "refresh": 1, "multi": false, "includeAll": false, "current": { "text": "2026-09-22", "value": "2026-09-22" } },
-    { "name": "scope", "label": "Tenant scope", "type": "query", "datasource": { "type": "postgres", "uid": "PostgreSQL-B2B" }, "query": "SELECT tenant_path::text AS __text, tenant_path::text AS __value FROM rpt.dim_tenant ORDER BY tenant_path", "refresh": 1, "multi": false, "includeAll": false, "current": { "text": "vn", "value": "vn" } }
+    { "name": "scope", "label": "Phạm vi đơn vị", "type": "query", "datasource": { "type": "postgres", "uid": "PostgreSQL-B2B" }, "query": "SELECT tenant_path::text AS __text, tenant_path::text AS __value FROM rpt.dim_tenant ORDER BY tenant_path", "refresh": 1, "multi": false, "includeAll": false, "current": { "text": "vn", "value": "vn" } },
+    { "name": "compare_scope", "label": "Đơn vị đối chiếu", "type": "query", "datasource": { "type": "postgres", "uid": "PostgreSQL-B2B" }, "query": "SELECT tenant_path::text AS __text, tenant_path::text AS __value FROM rpt.dim_tenant ORDER BY tenant_path", "refresh": 1, "multi": false, "includeAll": false, "current": { "text": "vn.gsm_sai_gon", "value": "vn.gsm_sai_gon" } }
   ] },
   "timepicker": {},
   "timezone": "Asia/Ho_Chi_Minh",
-  "title": "B2B Portal - Telemetry & Battery Health",
+  "title": "B2B Portal - Dữ liệu vận hành xe & Sức khỏe pin",
   "uid": "b2b-telemetry-battery-health",
-  "version": 3
+  "version": 6,
+  "description": "Dùng khoảng thời gian ở góc phải (+07). Phạm vi đơn vị bao gồm các đơn vị con. Chọn đơn vị đối chiếu để so sánh."
 }
