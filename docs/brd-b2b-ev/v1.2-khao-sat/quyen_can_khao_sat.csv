@@ -1,0 +1,8 @@
+﻿ID BA,Chủ đề,Hành động,Phạm vi cần hỏi,Nguồn,Câu hỏi
+PER-TK-01,Fleet Overview,Xem tổng quan/danh sách xe,"Tổ chức, chi nhánh hoặc xe được liên hệ",PDF mục 5 quyền hồ sơ xe; TK áp dụng cho báo cáo,Ai được xem tổng toàn đội và từng xe?
+PER-TK-02,Organization/User,Xem thông tin tổ chức/người dùng,Đơn vị phụ trách; mức chi tiết cá nhân,PDF BRD-17; TK phạm vi cụ thể,Có được xem tên/email/trạng thái của user khác không?
+PER-TK-03,Error Report,Xem thống kê và chi tiết lỗi,Loại lỗi và đơn vị chịu trách nhiệm,TK: PDF không mô tả Error Report dự án này,"Lỗi hệ thống hay xe, ai cần biết chi tiết?"
+PER-TK-04,Action List,"Xem, nhận, phân công hoặc cập nhật công việc/ca",Đối tượng được giao hoặc trong đơn vị,"TK, không đồng nhất Issue/WO với case phần mềm",Có những hành động nào và ai có quyền đóng/chuyển người xử lý?
+PER-TK-05,Telemetry,Xem thông số tổng hợp/chi tiết/vị trí,Xe/đơn vị; loại field và lịch sử,TK theo nguyên tắc scope PDF BRD-17,Driver có được thấy lịch sử/GPS ngoài ca? Technician thấy xe nào?
+PER-TK-06,IDP,Xem/cấp/sửa/thu hồi quyền,Tổ chức hoặc phạm vi ủy quyền quản trị,PDF mục 5: Admin được quản lý quyền; TK áp dụng,"Ai duyệt, ai thực hiện và có giới hạn tự cấp quyền không?"
+PER-TK-07,Liên phân hệ,Xuất dữ liệu,Cùng scope và mức chi tiết được phê duyệt,"TK, quyền xuất cần hỏi riêng",Có quyền xuất độc lập với xem không? Cần che field nào?

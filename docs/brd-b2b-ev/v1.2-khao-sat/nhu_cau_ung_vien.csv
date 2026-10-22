@@ -1,0 +1,13 @@
+﻿Mã,Chủ đề,Phát biểu ứng viên,Cơ sở,Khoảng trống,Câu hỏi
+NC-FLT-01,Fleet Overview,Có thể cần biết quy mô và trạng thái đội xe theo đơn vị để ra quyết định quản lý,"vehicle.status,tenant,organization; PDF hồ sơ xe",Chưa có người sử dụng hoặc quyết định được mô tả,CH-FLT-01; CH-FLT-02
+NC-FLT-02,Fleet Overview,Có thể cần hiểu biến động xe và tình trạng phân công theo thời điểm,asset_assignment; snapshot/rollup tham khảo,Chưa chốt định nghĩa hoạt động/chưa gán/biến động,CH-FLT-03; CH-FLT-04
+NC-ORG-01,Organization/User,Có thể cần nhìn cấu trúc tổ chức và danh tính liên quan để xác định trách nhiệm,"organization,tenant,user_membership",Chưa có AS-IS cơ cấu quản lý chính thức,CH-ORG-01; CH-ORG-02
+NC-ORG-02,Organization/User,Có thể cần theo dõi trạng thái user và phạm vi được tiếp cận,"user_account,app_role,role assignment","Chưa chốt nhóm user, thông tin cá nhân và mục đích theo dõi",CH-ORG-03; CH-ORG-04
+NC-ERR-01,Error Report,Có thể cần hiểu vấn đề/lỗi xảy ra ở đâu và ảnh hưởng ra sao,request/error report trong project,Khái niệm Error chưa được khách hàng xác nhận,CH-ERR-01; CH-ERR-02
+NC-ERR-02,Error Report,Có thể cần so sánh tần suất/mức độ lỗi để ưu tiên xử lý,"component,category,code,duration trong nguồn tham khảo","Chưa chốt phân loại, thời gian và người ra quyết định",CH-ERR-03; CH-ERR-04
+NC-ACT-01,Action List,Có thể cần biết những việc/ca đang cần hành động và ai chịu trách nhiệm,error_case; PDF Issue/Work Order làm gợi ý,Không đồng nhất Action List với error_case khi chưa phỏng vấn,CH-ACT-01; CH-ACT-02
+NC-ACT-02,Action List,Có thể cần theo dõi quá trình giải quyết và bằng chứng hoàn tất,case status/assignee/due_at trong project,"Chưa chốt workflow, hạn xử lý, vai trò đóng và mở lại",CH-ACT-03; CH-ACT-04
+NC-TEL-01,Telemetry,Có thể cần biết trạng thái đo và độ đầy đủ dữ liệu xe/pin để đánh giá tình hình,"telemetry sample,device map,latest battery","Chưa chốt realtime/lịch sử, reporting và mẫu số",CH-TEL-01; CH-TEL-02
+NC-TEL-02,Telemetry,Có thể cần nhận biết dữ liệu hoặc thông số bất thường và phản ứng phù hợp,"SOH,nhiệt,ODO,data_status trong mẫu",Chưa có ngưỡng/độ trễ và chính sách cảnh báo được duyệt,CH-TEL-03; CH-TEL-04
+NC-IDP-01,IDP,"Cần tìm hiểu ai được tiếp cận dữ liệu/hành động nào, trong phạm vi nào",PDF BRD-17/mục 5; user nêu có IDP,"Vai trò PDF là khung tham khảo, chưa là catalog chính thức",CH-IDP-01; CH-IDP-02
+NC-IDP-02,IDP,"Cần tìm hiểu cách cấp, đổi, hết hạn và thu hồi quyền theo trách nhiệm",PDF quyền tối thiểu; role/grant schema,Chưa có người duyệt và quy trình chính thức,CH-IDP-03; CH-IDP-04

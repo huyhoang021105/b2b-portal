@@ -1,0 +1,5 @@
+﻿Role,Nhiệm vụ,Scope,Case write,Quản trị
+ADMIN,Quản trị bộ dữ liệu demo; xem 5 nhóm báo cáo,GLOBAL hoặc phạm vi demo được giao,Chỉ ghi case nếu có ALLOW write riêng,Chuẩn bị/cấp/thu hồi bằng script/fixture có kiểm soát
+MANAGER,"Xem Fleet, Org/User, Error Report, Action List, Telemetry",SELF_AND_CHILDREN tại node quản lý,Không mặc định,Không
+OPERATOR,Xem 5 nhóm báo cáo và xử lý case khi được cấp quyền,SELF_ONLY hoặc SELF_AND_CHILDREN tại đơn vị,Có khi ALLOW write phủ tenant thật và không DENY,Không
+VIEWER,Xem 5 nhóm báo cáo và CSV Action List theo scope,SELF_ONLY hoặc SELF_AND_CHILDREN được cấp,Không,Không

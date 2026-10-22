@@ -1,0 +1,9 @@
+﻿ID,Chủ đề,Điều cần quyết định,Câu hỏi,Trạng thái,Người quyết định,Ngày,Kết luận/biên bản
+VD-01,Mục tiêu và người duyệt,"Có chủ đề dữ liệu, chưa có bài toán được đại diện nghiệp vụ xác nhận",CH-GEN-01; CH-GEN-02; CH-GEN-03,Chưa chốt,,,
+VD-02,Danh mục role thực tế,PDF là nguồn tham khảo theo người yêu cầu; cần xác nhận áp dụng/điều chỉnh,CH-IDP-01; CH-IDP-02,Chưa chốt,,,
+VD-03,Nghĩa Error Report và Action List,Không chắc chỉ là lỗi phần mềm và ca xử lý như project,CH-ERR-01; CH-ACT-01,Chưa chốt,,,
+VD-04,Định nghĩa Fleet/reporting và phạm vi,Nguồn khác nhau không đủ xác định KPI cần dùng,CH-FLT-02; CH-FLT-04; CH-TEL-02,Chưa chốt,,,
+VD-05,Ownership và mapping lịch sử,"Cần xác minh owner/holder/manager, driver/user và thiết bị/pin",CH-FLT-03; CH-ORG-03; CH-TEL-01,Chưa chốt,,,
+VD-06,Đơn vị đo và cảnh báo,Scale generator và threshold code chưa là chính sách dữ liệu/cảnh báo thực,CH-TEL-03; CH-TEL-04,Chưa chốt,,,
+VD-07,Field-level và quyền xuất,"PDF quyền chung chưa trả lời dữ liệu cá nhân, vị trí và export",CH-ORG-04; CH-IDP-02; CH-GEN-04,Chưa chốt,,,
+VD-08,Cơ chế thu hồi/xung đột quyền,Có schema/code tham khảo; chính sách thực tế chưa được ghi nhận,CH-IDP-03; CH-IDP-04,Chưa chốt,,,

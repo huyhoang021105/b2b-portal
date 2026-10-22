@@ -1,0 +1,5 @@
+﻿ID BA,Vai trò,Trách nhiệm gợi ý,Nguồn,Tình trạng
+ROLE-TK-01,Admin,"Quản trị người dùng, vai trò và quyền; cấu hình phạm vi tổ chức",PDF BRD-17 và mục 5,Tên/nhóm trách nhiệm tham khảo; chưa có mã role chính thức
+ROLE-TK-02,Fleet Manager,Theo dõi đội xe và sử dụng thông tin để quản lý trong đơn vị phụ trách,PDF mục 2 và mục 5,Cần xác nhận quyền xem dữ liệu kỹ thuật/người dùng của đơn vị
+ROLE-TK-03,Driver,Người vận hành xe; có thể cần xem thông tin liên quan xe hoặc công việc được giao,PDF mục 2 và mục 5,Chưa xác nhận có tài khoản portal; driver trong dữ liệu không đồng nhất user
+ROLE-TK-04,Technician,Người kỹ thuật; có thể cần xem thông số hoặc xử lý vấn đề thuộc trách nhiệm,PDF mục 2 và mục 5,Không suy mọi Technician được ghi mọi ca lỗi hệ thống

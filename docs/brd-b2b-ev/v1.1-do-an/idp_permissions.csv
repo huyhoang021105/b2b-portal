@@ -1,0 +1,4 @@
+﻿Quyền/khái niệm,Tác dụng,Cơ chế,Điều kiện
+READ_SCOPE,Quyền đọc chung 5 nhóm báo cáo,"HT: user_role_assignment + scope_mode, không phải permission_code mới",Mọi role active có scope hợp lệ đều đọc được; không tạo ma trận read riêng từng module
+report:error-case:write,Cập nhật status/assignee/note case,HT: authz.permission/user_permission_grant và PermissionChecker,Cần cả read scope và ALLOW write; DENY ưu tiên; tên role không tự cấp quyền
+ADMIN_DEMO,Thực hiện quy trình quản trị fixture,"ĐX: quy trình/script của người vận hành demo, không phải API permission mới",Không công khai qua browser; không mặc định cấp DB credential cho user ADMIN

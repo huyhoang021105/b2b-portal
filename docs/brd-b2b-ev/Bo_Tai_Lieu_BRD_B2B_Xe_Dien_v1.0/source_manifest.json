@@ -1,0 +1,65 @@
+{
+  "generated_at": "2026-10-22",
+  "sources": [
+    [
+      "datauat/b2b_portal_biz_asset_assignment.json",
+      214,
+      "5c001e0dad61930f0626306fa00b16eff0870542bac338e1407178d26d6715f7"
+    ],
+    [
+      "datauat/b2b_portal_biz_driver.json",
+      304,
+      "66711f7e4b179cf6ea0771d4bd1bdaf1632b348130bb003fcfefc68387e0b1ba"
+    ],
+    [
+      "datauat/b2b_portal_biz_vehicle.json",
+      168,
+      "97ff3bb1080af969942491e8d8fe634c2db5678dcca70e20422d6ccca2e546f6"
+    ],
+    [
+      "telemetry_sample (2)/b2b_portal_biz_odometer_daily.json",
+      4276,
+      "f371025a5c863635358584be3db4861446318e7076acdf2986b43ab16b79aa9d"
+    ],
+    [
+      "telemetry_sample (2)/b2b_portal_biz_trip.json",
+      4710,
+      "9f6478586584b381dfbf7452ebcc46def35096e9468c5266b4aa998d616513f6"
+    ],
+    [
+      "telemetry_sample (2)/b2b_portal_biz_vehicle_battery_telemetry.json",
+      163,
+      "30f25a4850956a57ef240ee1bb4b6de5c9b355272d9763a46f84bd2c8422be83"
+    ],
+    [
+      "telemetry_sample (2)/b2b_portal_telemetry_device_map.json",
+      168,
+      "372f9023e5d8324c9ed60022a1eed3816cba0daee32816e446de4d83cd288923"
+    ],
+    [
+      "telemetry_sample (2)/ground_truth/edge_cases.json",
+      "object",
+      "bbbbccb4aa48e0c539e9b668dec0a85e8682837feb0c12f2093e67bc3edf0937"
+    ],
+    [
+      "telemetry_sample (2)/ground_truth/telemetry_daily_rollup_expected.json",
+      622,
+      "d9b68da4c3c01b4708ef10dc3c0598f0bca2e45d284af024c4ad9cf16c124ecc"
+    ],
+    [
+      "telemetry_sample (2)/ground_truth/telemetry_daily_snapshot_expected.json",
+      4276,
+      "0825d53186c911b6615bc4977ba2d94912f2e29798c40e013de01b693e46b822"
+    ],
+    [
+      "telemetry_sample (2)/raw/telemetry_raw_2026-10-01.jsonl",
+      18720,
+      "87ae7572a92d5139a9c93e6e20a16c74f78b6afe29018c825bf25bb3df4275a9"
+    ]
+  ],
+  "raw_message_counts": {
+    "Package1": 8640,
+    "EntireCar1": 8640,
+    "GPSINFO1": 1440
+  }
+}
